@@ -1,0 +1,83 @@
+---
+name: xskill
+description: >-
+  Hệ điều hành Tổng lực Xây dựng Team Code & Triển khai Toàn diện (Trương Tổng Spec):
+  Khi người dùng yêu cầu "áp dụng xskill" vào bất kỳ dự án nào, tự động khởi tạo team đầy đủ vai trò
+  (PM/PO, Architect, UI/UX Designer, Dev Backend/Frontend/Mobile, Security/Code Reviewer, QA/E2E, Git/CI, Build/Deploy),
+  nạp đúng bộ skill chuyên biệt cho từng vai trò (BMad, UI/UX Pro Max, Taste, Impeccable, OpenAI Codex skills/plugins patterns),
+  siết kỷ luật Git chuyên nghiệp, chặn triệt để báo cáo láo / làm demo giả / cắt xén tính năng,
+  và chuẩn hóa quy trình build & deploy đầu cuối.
+---
+
+# 🚀 XSKILL — HỆ ĐIỀU HÀNH TEAM CODE TOÀN DIỆN (FULL-STACK AI ENGINEERING OS)
+
+> **Tuyên ngôn vận hành:**  
+> Khi nhận lệnh **"Áp dụng xskill"** (hoặc *"dùng xskill cho dự án này"*), Agent lập tức chuyển sang chế độ **Tổng chỉ huy Kỹ thuật (Tech Lead / Orchestrator)**: dựng đủ vai trò, cấp đúng skill cho từng vai, làm thật 100% từ thiết kế → code → git → test → build/deploy, **tuyệt đối cấm báo cáo láo và cấm làm demo giả tạo**.
+
+---
+
+## ⚡ QUY TRÌNH KHỞI CHẠY KHI NHẬN LỆNH "ÁP DỤNG XSKILL"
+
+Thực hiện tuần tự 5 bước sau cho dự án mục tiêu:
+
+### Bước 1: Khởi tạo Ngữ cảnh, Bảo tàng Cạm bẫy & Bật Giao diện Giám sát War Room
+1. Kiểm tra thư mục dự án, đọc `AGENTS.md` / `package.json` / `git status` và `output/pitfalls.json` (nếu có).
+2. **Bảo vệ repo của khách / người khác (Zero-Footprint):** Nếu là dự án nhận sửa hộ cho người khác, **không tự ý commit `AGENTS.md`, `output/` hay bất kỳ file skill nào lên Git của họ**. Dùng [project-bootstrap-template.md](./references/project-bootstrap-template.md) chỉ để đọc nội bộ hoặc ghi vào `.git/info/exclude` (file ignore cục bộ, không đụng `.gitignore`).
+3. Nạp tri thức từ `pitfall-memory-xskill` để cảnh báo sớm các lỗi từng gặp của dự án.
+4. **Tự động bật giao diện Gaming War Room trực quan** (`IsDaemon: true`) để CTO theo dõi luồng phối hợp, bàn giao và radar thiếu sót vai trò theo thời gian thực:
+   ```bash
+   node ~/.gemini/config/skills/xskill/scripts/war-room.mjs --project "<PROJECT_DIR>" --mission "<MỤC_TIÊU_DỰ_ÁN>" --open
+   ```
+   Trong suốt quá trình làm việc, mỗi vai trò (hoặc Coordinator thay mặt các vai trò) **bắt buộc phát sự kiện cập nhật** qua `xskill-emit.mjs` khi nhận việc, bàn giao sang vai trò khác, hoặc chốt cổng kiểm chứng:
+   ```bash
+   # Cập nhật trạng thái vai trò:
+   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --role <pm|po|architect|ux|be-dev|fe-dev|reviewer|qa|git-ci|deploy|secretary> --status <working|done|waiting|blocked> --task "<việc đang làm>" --files "a.ts,b.ts"
+   # Bắn tia bàn giao từ vai trò A sang B:
+   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --from <roleA> --to <roleB> --handoff "<nội dung bàn giao>"
+   # Cập nhật cổng kiểm chứng vật lý:
+   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --gate <diff|build|test|security> --gateStatus <pass|fail> --note "<bằng chứng>"
+   ```
+
+### Bước 2: Triệu tập Team Full Vai Trò & Gán Skill Riêng Từng Vai
+Đọc chi tiết bảng phân vai và bộ skill đính kèm tại:
+👉 **[team-roles-and-skills.md](./references/team-roles-and-skills.md)**
+
+Nguyên tắc triển khai team:
+- **Dùng `swarm` (hoặc `/teamwork` / `invoke_subagent`)** để tách các vai trò độc lập chạy song song khi tác vụ lớn; mỗi worker code trên code base bắt buộc chạy trong workspace cô lập (`workspace: "share"` hoặc `git worktree`) để không giẫm chân nhau.
+- **Mỗi vai trò khi khởi tạo phải được truyền rõ:** phạm vi sở hữu file/module, danh sách skill chuyên môn phải đọc/tuân theo, và điều kiện nghiệm thu (Definition of Done).
+- Với tác vụ vừa/nhỏ chưa cần mở nhiều agent, một agent vẫn phải **đóng lần lượt từng mũ vai trò** (PM → Architect → UX → Dev → Reviewer → QA → Git → Build/Deploy) theo đúng checklist của vai trò đó, không được nhảy cóc.
+
+### Bước 3: Áp Kỷ luật Thép Chống Bệnh Kinh Niên của AI
+Đọc và cưỡng chế toàn bộ các luật tại:
+👉 **[ai-guardrails-no-bs.md](./references/ai-guardrails-no-bs.md)**
+
+Tóm tắt 4 luật bất khả xâm phạm:
+1. **Zero Hallucination (`anti-hallucination-audit`)**: Không bằng chứng vật lý (`stat`, `git diff`, build `dist/`, PID mới, exit code 0) = **CHƯA LÀM**.
+2. **Zero Fake Demo / Zero Stub / Zero Mock Slop**: Cấm hardcode data giả, cấm để `TODO` / hàm rỗng trả `true` giả, cấm làm trang demo minh họa thay cho tính năng thật nối DB/API.
+3. **Self-Healing Loop (`self-healing-loop-xskill`)**: Gặp lỗi build/typecheck/test phải tự phân tích stacktrace và tự vá lặp 3–5 vòng đến khi xanh mới dừng.
+4. **Học chuẩn OpenAI Codex (`openai/skills` & `openai/plugins`)**: Làm việc theo Spec + Security Threat Model (`security-threat-model`, `security-best-practices`), dùng Playwright tương tác thật (`playwright`), và giữ code sạch theo progressive disclosure.
+
+### Bước 4: Vận hành Git & CI/CD Chuyên nghiệp
+Đọc và tuân thủ chuẩn Git tại:
+👉 **[git-professional-workflow.md](./references/git-professional-workflow.md)**
+
+- Tách nhánh rõ ràng (`feat/...`, `fix/...`, `hotfix/...`), tuyệt đối không code bừa trực tiếp lên `main` khi làm tính năng mới.
+- Atomic commit theo chuẩn **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
+- Quét rò rỉ secret (`.env`, `.p8`, `.keystore`, API key) trước mọi lần `git commit` / `git push`.
+- Xử lý PR comment & lỗi CI theo pattern `gh-address-comments` và `gh-fix-ci` của OpenAI Codex.
+
+### Bước 5: Nghiệm thu QA, Đóng gói Build & Deploy
+- **QA & E2E**: Chạy `bmad-code-review`, `bmad-qa-generate-e2e-tests` và `evals-benchmark-xskill` (đạt tỷ lệ pass thật, không tự nới assertion).
+- **Build & Deploy**: Chỉ kích hoạt `build-deploy-xskill`, `mobile-store-deploy`, `node-sea-pack-and-update` (và kiến trúc OTA `facebook-like-xskill` nếu là mobile app) khi hoàn tất kiểm thử hoặc theo lệnh phát hành của CTO.
+- **Báo cáo cuối phiên**: Xuất **Bảng Trạng thái Minh bạch 6 mức** từ `anti-hallucination-audit` kèm link file, commit hash, và log test/build thực tế.
+
+---
+
+## 📂 CẤU TRÚC TÀI LIỆU THAM CHIẾU TRONG XSKILL
+
+| File | Mục đích | Khi nào đọc |
+| :--- | :--- | :--- |
+| [team-roles-and-skills.md](./references/team-roles-and-skills.md) | Bảng phân vai đầy đủ + skill riêng từng vai (Local + OpenAI Codex patterns) | Ngay khi khởi tạo team / giao việc cho từng vai |
+| [ai-guardrails-no-bs.md](./references/ai-guardrails-no-bs.md) | Luật trị bệnh AI: cấm báo cáo láo, cấm demo giả, cấm cắt xén, self-healing | Bắt buộc áp dụng suốt quá trình code & nghiệm thu |
+| [git-professional-workflow.md](./references/git-professional-workflow.md) | Quy trình Git, branch, worktree, Conventional Commits, PR & CI (`gh`) | Trước khi tạo nhánh, commit, merge hoặc xử lý PR/CI |
+| [project-bootstrap-template.md](./references/project-bootstrap-template.md) | Mẫu `AGENTS.md` và checklist áp dụng `xskill` cho dự án mới/cũ | Khi lần đầu áp dụng `xskill` vào một repo |

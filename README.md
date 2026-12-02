@@ -55,8 +55,14 @@ skills/
 ├── pitfall-memory-xskill/                                    ★ SKILL 7: Bảo tàng cạm bẫy & tích lũy tri thức sống
 │   └── SKILL.md                                              Ghi nhớ lỗi lầm kỹ thuật và bài học thực chiến ngăn chặn tái phạm
 │
-└── self-healing-loop-xskill/                                 ★ SKILL 8: Vòng lặp tự chẩn đoán & tự chữa lành khép kín
-    └── SKILL.md                                              Tự vá lỗi build (Gradle, Xcode, SEA, syntax) và chạy lại đến khi thành công
+├── self-healing-loop-xskill/                                 ★ SKILL 8: Vòng lặp tự chẩn đoán & tự chữa lành khép kín
+│   └── SKILL.md                                              Tự vá lỗi build (Gradle, Xcode, SEA, syntax) và chạy lại đến khi thành công
+│
+└── xskill/                                                   ★ MASTER ORCHESTRATOR: Hệ điều hành Team Code & War Room UI
+    ├── SKILL.md                                              Dựng team full 11 vai trò, nạp skill riêng, siết Git & Zero-BS
+    ├── references/                                           Phân vai, Anti-BS/Fake-Demo, Git Workflow, Project Bootstrap
+    ├── scripts/                                              war-room.mjs (Web server + SSE) & xskill-emit.mjs (CLI cập nhật)
+    └── ui/index.html                                         Giao diện Gaming War Room HTML5 Canvas giám sát real-time
 ```
 
 ---
