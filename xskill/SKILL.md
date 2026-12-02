@@ -2,8 +2,10 @@
 name: xskill
 description: >-
   Hệ điều hành Tổng lực Xây dựng Team Code & Triển khai Toàn diện (Trương Tổng Spec):
-  Khi người dùng yêu cầu "áp dụng xskill" vào bất kỳ dự án nào, tự động khởi tạo team đầy đủ vai trò
+  Khi người dùng yêu cầu "áp dụng xskill" hoặc "họp team để giải quyết vấn đề ... triệt để",
+  Kiến trúc sư trưởng trực tiếp nhận lệnh, tự động khởi tạo team đầy đủ vai trò
   (PM/PO, Architect, UI/UX Designer, Dev Backend/Frontend/Mobile, Security/Code Reviewer, QA/E2E, Git/CI, Build/Deploy),
+  chủ trì họp phản biện tìm nguyên nhân gốc (bmad-party-mode) khi gặp vấn đề khó,
   nạp đúng bộ skill chuyên biệt cho từng vai trò (BMad, UI/UX Pro Max, Taste, Impeccable, OpenAI Codex skills/plugins patterns),
   siết kỷ luật Git chuyên nghiệp, chặn triệt để báo cáo láo / làm demo giả / cắt xén tính năng,
   và chuẩn hóa quy trình build & deploy đầu cuối.
@@ -25,6 +27,24 @@ Nếu `~/.gemini/config/skills/xskill` chưa có trên máy đang chạy, tự �
 ```bash
 git clone https://github.com/dogsteam/skills.git /tmp/dogsteam-skills && bash /tmp/dogsteam-skills/install.sh && rm -rf /tmp/dogsteam-skills
 ```
+
+---
+
+## 🏛️ CHẾ ĐỘ HỌP TEAM GIẢI QUYẾT TRIỆT ĐỂ (CHỦ TRÌ: KIẾN TRÚC SƯ TRƯỞNG)
+
+Khi CTO chỉ cần nhắn: **"Họp team để giải quyết vấn đề [ABC] này triệt để"** (hoặc tương đương), **Kiến trúc sư trưởng (`architect`) là người trực tiếp nhận lệnh và chủ trì**, tự động chạy quy trình 3 bước khép kín:
+
+1. **Bật War Room & Triệu tập họp (`bmad-party-mode`):**
+   - Khởi động War Room UI (Bước 1 bên dưới) và cập nhật `architect` sang `working` với nội dung: `"Chủ trì họp team mổ xẻ: [ABC]"`.
+   - Mời đúng các vai trò liên quan vào bàn họp (`PM/PO`, `Backend/Frontend Dev`, `Security Reviewer`, `QA/E2E`, `Audit/Pitfall`).
+2. **Phản biện tìm Nguyên nhân gốc (Root Cause) & Chốt phương án:**
+   - Các vai trò phản biện thẳng thắn theo đúng chuyên môn (Architect soi luồng/kiến trúc, Dev soi code & log thật, QA soi edge-case, Security soi lỗ hổng) — cấm nịnh nhau hay kết luận qua loa.
+   - Nếu là lỗi kỹ thuật thuần túy: **Kiến trúc sư trưởng tự chốt phương án triệt để nhất** và báo ngắn gọn cho CTO. Nếu liên quan định hướng sản phẩm/nghiệp vụ: tóm tắt tối đa 2–3 phương án để CTO chốt ngay tại bàn họp.
+3. **Chuyển thẳng sang thi công & nghiệm thu (`Bước 2 -> Bước 5`):**
+   - Chia ticket & bắn tia `handoff` từ `architect` sang các `dev`, `reviewer`, `qa` trên War Room UI.
+   - Thi công sửa tận gốc (`self-healing-loop-xskill`) → Review & E2E độc lập → Đối soát bằng chứng vật lý (`anti-hallucination-audit`) → Khóa bài học vào `pitfall-memory-xskill` để không bao giờ tái phạm.
+
+---
 
 ### Bước 1: Khởi tạo Ngữ cảnh, Bảo tàng Cạm bẫy & Bật Giao diện Giám sát War Room
 1. Kiểm tra thư mục dự án, đọc `AGENTS.md` / `package.json` / `git status` và `output/pitfalls.json` (nếu có).
