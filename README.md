@@ -1,99 +1,60 @@
-# 🧰 BỘ KỸ NĂNG & QUY TẮC CỐT LÕI HỆ SINH THÁI TRƯƠNG TỔNG (DOGSTEAM SKILLS)
+# 🧰 DOGSTEAM SKILLS — HỆ SINH THÁI KỸ NĂNG & XSKILL (CTO TRƯƠNG TỔNG)
 
-> **Kho lưu trữ kỹ năng chuẩn hóa (Standardized Skills Hub)** dành riêng cho toàn bộ các dự án trong hệ sinh thái của **CTO Trương Tổng** (`XeChung`, `AnNhanh`, `ShipTuDo`, `VnCheap.com`, `ITDeM`, `Thailab`...).  
-> Mọi dự án mới khi khởi tạo bắt buộc phải nạp bộ kỹ năng và quy tắc này để đảm bảo kỷ luật kỹ thuật và tốc độ triển khai vượt trội!
-
----
-
-## 📂 DANH MỤC SKILLS & RULES
-
-```
-skills/
-├── README.md                                                 ★ Hướng dẫn tổng thể
-│
-├── rules/
-│   ├── ANTI_HALLUCINATION_AND_TRUTHFUL_VERIFICATION_RULE.md  ★ Quy tắc cấm báo cáo láo & đối soát bằng chứng
-│   └── FACEBOOK_LIKE_ARCHITECTURE_RULE.md (facebook-like.md) ★ Quy tắc kiến trúc 3 tầng (Server Brain + Signed JS OTA + SDUI)
-│
-├── anti-hallucination-audit/ (anti-hallucination-audit-xskill)★ SKILL 1: Thẩm định sự thật & chống báo cáo láo
-│   ├── SKILL.md
-│   └── scripts/
-│       └── verify-ground-truth.mjs                           Script kiểm tra chéo 5 bước tự động
-│
-├── node-sea-pack-and-update/ (node-sea-pack-and-update-xskill)★ SKILL 2: Đóng gói Node SEA & Hot-Deploy VPS
-│   ├── SKILL.md
-│   └── scripts/
-│       ├── build-windows-exe.mjs                             Đóng gói Windows EXE độc lập (~89MB)
-│       ├── deploy-to-vps.mjs                                 Stream chunked 64KB hot-update qua port VPS
-│       ├── build-and-publish-apk.mjs                         Build Android APK đẩy lên GitHub Downloads
-│       └── build-production-ios-local.mjs                    Build iOS IPA cục bộ bằng Xcode
-│
-├── mobile-store-deploy/ (mobile-store-deploy-xskill)          ★ SKILL 3: Phát hành AAB/IPA lên Google Play & Apple ASC
-│   ├── SKILL.md
-│   └── references/
-│       ├── google-play-closed-testing.md                     Vượt ải 20 tester 14 ngày & khảo sát mở Production
-│       ├── google-play-rejection-checklist.md                Checklist 10 lỗi bị từ chối phổ biến trên Play Console
-│       └── apple-appstore-connect.md                         Fast-track nộp IPA trực tiếp lên App Store Connect
-│
-├── facebook-like-xskill/ (facebook-like)                     ★ SKILL 4: Kiến trúc Facebook-like 3 Tầng (Server Brain + Signed JS OTA + SDUI)
-│   ├── SKILL.md                                              Policy Khóa Native Shell, 0-Secret Client, Modal 4 lớp & Quy trình 5 bước
-│   ├── references/                                           Spec Expo Updates RSA, SDUI v2, Anti-Decompile Audit, Golden Shell Checklist
-│   ├── templates/                                            Rule mẫu AGENTS.md, Hook Guard, SDUIRenderer, Cache, Dispatcher, Modal 4 lớp, OTA Route
-│   └── scripts/
-│       ├── audit-facebook-like.mjs                           Tool audit Native Drift, OTA Readiness, Zero-Secret Leak & PreToolUse Hook guard
-│       └── publish-ota.mjs                                   Sinh chứng chỉ X.509 CodeSigning & đóng gói/ký số JS OTA bundle đẩy VPS
-│
-├── build-deploy-xskill/                                      ★ MASTER SKILL: Đệ chuyên trách Build & Deploy đa nền tảng
-│   └── SKILL.md                                              Điều hành tổng lực EXE, APK, AAB, IPA, VPS, Stores, Simulator
-│
-├── evals-benchmark-xskill/                                   ★ SKILL 5: Đánh giá tự động E2E Evals & Benchmark
-│   └── SKILL.md                                              Giả lập hành vi người dùng cuối kiểm thử tự động toàn diện >= 98% pass
-│
-├── executive-secretary-xskill/                               ★ SKILL 6: Thư ký trưởng tác chiến & đôn đốc 10 phút
-│   └── SKILL.md                                              Quét lịch sử Telegram topic, đôn đốc luồng trễ, tư vấn chiến lược cho CTO
-│
-├── pitfall-memory-xskill/                                    ★ SKILL 7: Bảo tàng cạm bẫy & tích lũy tri thức sống
-│   └── SKILL.md                                              Ghi nhớ lỗi lầm kỹ thuật và bài học thực chiến ngăn chặn tái phạm
-│
-├── self-healing-loop-xskill/                                 ★ SKILL 8: Vòng lặp tự chẩn đoán & tự chữa lành khép kín
-│   └── SKILL.md                                              Tự vá lỗi build (Gradle, Xcode, SEA, syntax) và chạy lại đến khi thành công
-│
-└── xskill/                                                   ★ MASTER ORCHESTRATOR: Hệ điều hành Team Code & War Room UI
-    ├── SKILL.md                                              Dựng team full 11 vai trò, nạp skill riêng, siết Git & Zero-BS
-    ├── references/                                           Phân vai, Anti-BS/Fake-Demo, Git Workflow, Project Bootstrap
-    ├── scripts/                                              war-room.mjs (Web server + SSE) & xskill-emit.mjs (CLI cập nhật)
-    └── ui/index.html                                         Giao diện Gaming War Room HTML5 Canvas giám sát real-time
-```
+> **Kho kỹ năng chuẩn hóa chính thức** tại `https://github.com/dogsteam/skills`.  
+> Chỉ cần trỏ bất kỳ dự án nào tới **`skills/xskill`**, AI sẽ tự động dựng đủ team vai trò, bật giao diện giám sát **War Room UI**, áp dụng kỷ luật Git & chống báo cáo láo từ đầu đến cuối mà **không làm bẩn repo của dự án**.
 
 ---
 
-## ⚡ HƯỚNG DẪN TÍCH HỢP VÀO DỰ ÁN MỚI
+## ⚡ ÁP DỤNG NHANH CHO MỌI DỰ ÁN (1 CÂU LỆNH)
 
-### Cách 1: Nạp trực tiếp vào thư mục dự án
-Trong bất kỳ thư mục dự án nào (ví dụ `XeChung`, `ShipTuDo`), chạy lệnh:
+### 1. Cài đặt / Cập nhật toàn bộ kho `dogsteam/skills` vào máy (Global)
 ```bash
-# Tạo thư mục skills và clone bộ công cụ về:
-mkdir -p .agents/skills
-git clone https://github.com/dogsteam/skills.git .agents/skills/dogsteam
+git clone https://github.com/dogsteam/skills.git /tmp/dogsteam-skills && bash /tmp/dogsteam-skills/install.sh && rm -rf /tmp/dogsteam-skills
 ```
 
-### Cách 2: Chạy kiểm tra chống báo cáo láo tức thì
-Để nghiệm thu bất kỳ tính năng nào trước khi bàn giao cho CTO:
-```bash
-node /Users/macs/Desktop/Dev/skills/anti-hallucination-audit/scripts/verify-ground-truth.mjs
-```
+### 2. Câu lệnh giao việc cho AI ở bất kỳ dự án nào
+> *"Áp dụng `xskill` trong `https://github.com/dogsteam/skills` (`skills/xskill`), bật War Room UI để anh giám sát và triển khai [nhiệm vụ]."*
 
-### Cách 3: Đóng gói và đẩy máy chủ trong nháy mắt
-```bash
-# 1. Đóng gói Windows Portable EXE:
-node /Users/macs/Desktop/Dev/skills/node-sea-pack-and-update/scripts/build-windows-exe.mjs
+---
 
-# 2. Hot-deploy lên VPS:
-node /Users/macs/Desktop/Dev/skills/node-sea-pack-and-update/scripts/deploy-to-vps.mjs 180.93.120.217 1994 <SECRET>
+## 📂 CẤU TRÚC KHO `skills/` ĐÃ TỔ CHỨC LẠI
+
+### 1. Master Orchestrator (Cổng vào chính)
+| Thư mục | Chức năng |
+| :--- | :--- |
+| **`xskill/`** | **Hệ điều hành Team Code Toàn diện**: tự phân **11 vai trò** (PM, PO, Architect, UI/UX, Backend, Frontend/Mobile, Security/Code Reviewer, QA/E2E, Git/CI, Build/Deploy, Audit/Pitfall), gán skill chuyên biệt cho từng vai, tích hợp chuẩn OpenAI Codex (`gh-address-comments`, `gh-fix-ci`, `security-threat-model`, `playwright`), siết Git & Zero-BS, và tự mở **Gaming War Room UI** (`scripts/war-room.mjs`). |
+
+### 2. Nhóm Kiểm soát Chất lượng & Chống Bệnh AI
+| Thư mục | Chức năng |
+| :--- | :--- |
+| **`anti-hallucination-audit/`** *(alias: `anti-hallucination-audit-xskill`)* | Thẩm định sự thật vật lý (`stat`, `git diff`, `dist/`, PID mới, Exit Code = 0), cấm báo cáo láo. |
+| **`self-healing-loop-xskill/`** | Tự phân tích stacktrace và vá lỗi build/test lặp 3–5 vòng đến khi xanh. |
+| **`evals-benchmark-xskill/`** | Kiểm thử E2E tự động giả lập người dùng cuối, đo latency & pass rate $\ge 98\%$. |
+| **`pitfall-memory-xskill/`** | Bảo tàng cạm bẫy kỹ thuật (`output/pitfalls.json`) chống tái phạm lỗi cũ. |
+| **`executive-secretary-xskill/`** | Thư ký trưởng rà soát tiến độ & đôn đốc dự án định kỳ. |
+
+### 3. Nhóm Kiến trúc, Đóng gói & Phát hành
+| Thư mục | Chức năng |
+| :--- | :--- |
+| **`facebook-like-xskill/`** *(alias: `facebook-like`)* | Kiến trúc Mobile 3 tầng (Server Brain + Signed JS OTA + SDUI), cập nhật không cần resubmit Store. |
+| **`build-deploy-xskill/`** | Điều phối build & phát hành đa nền tảng (EXE, APK, AAB, IPA, VPS, iOS Simulator). |
+| **`mobile-store-deploy/`** *(alias: `mobile-store-deploy-xskill`)* | Quy trình đóng gói & nộp AAB (Google Play Closed Testing) / IPA (TestFlight & App Store Connect). |
+| **`node-sea-pack-and-update/`** *(alias: `node-sea-pack-and-update-xskill`)* | Đóng gói Node SEA Portable EXE (~89MB) & Hot-Deploy VPS qua port 1994. |
+
+### 4. Global Rules
+| Thư mục | Chức năng |
+| :--- | :--- |
+| **`rules/`** | Bộ quy tắc nền (`ANTI_HALLUCINATION_AND_TRUTHFUL_VERIFICATION_RULE.md`, `FACEBOOK_LIKE_ARCHITECTURE_RULE.md`). |
+
+---
+
+## 🎮 BẬT NHANH XSKILL WAR ROOM UI
+```bash
+node ~/.gemini/config/skills/xskill/scripts/war-room.mjs --project "$(pwd)" --open
 ```
+* Lưu ý cho repo của khách / người khác: `war-room.mjs` tự động ghi `output/xskill-*` vào `.git/info/exclude` cục bộ, không sửa `.gitignore` và không làm bẩn lịch sử Git khi `git push`.
 
 ---
 
 ## 🔒 BẢN QUYỀN & TIÊU CHUẨN
-* Phát triển bởi **Kiến trúc sư trưởng Antigravity** theo sự chỉ đạo trực tiếp của **CTO Trương Tổng**.
-* Toàn quyền sở hữu thuộc về tổ chức **DogsTeam** (`dogsteam`).
+* Toàn quyền sở hữu thuộc về tổ chức **DogsTeam** (`dogsteam`) — **CTO Trương Tổng**.
