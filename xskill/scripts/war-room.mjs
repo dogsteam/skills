@@ -102,6 +102,19 @@ fs.watch(stateFile, () => {
   watchTimer = setTimeout(() => broadcastState(readState()), 80);
 });
 
+let uiWatchTimer = null;
+if (fs.existsSync(UI_PATH)) {
+  fs.watch(UI_PATH, () => {
+    clearTimeout(uiWatchTimer);
+    uiWatchTimer = setTimeout(() => {
+      const msg = `data: ${JSON.stringify({ type: 'reload' })}\n\n`;
+      for (const res of sseClients) {
+        try { res.write(msg); } catch { sseClients.delete(res); }
+      }
+    }, 100);
+  });
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let raw = '';

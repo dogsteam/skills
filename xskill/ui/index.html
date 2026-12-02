@@ -576,14 +576,15 @@
         coords[r.id] = { x: p.nx * w, y: p.ny * h };
       });
 
-      // Draw permanent handoff links (faint) + animated active beams
-      (state.handoffs || []).slice(-10).forEach((hf, idx) => {
+      // Draw permanent handoff links + moving packet + compact content pill
+      const recentHandoffs = (state.handoffs || []).slice(-10);
+      recentHandoffs.forEach((hf, idx) => {
         const a = coords[hf.from], b = coords[hf.to];
         if (!a || !b) return;
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2 - 28;
         ctx.save();
-        ctx.strokeStyle = 'rgba(168, 85, 247, 0.32)';
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.42)';
         ctx.lineWidth = 1.8;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
@@ -603,6 +604,23 @@
         ctx.arc(px, py, 3.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.shadowBlur = 0;
+
+        // Persistent compact handoff content label for the latest 5 handoffs
+        if (hf.message && idx >= recentHandoffs.length - 5) {
+          const shortMsg = hf.message.length > 28 ? hf.message.slice(0, 27) + '…' : hf.message;
+          ctx.font = '600 10px -apple-system, sans-serif';
+          const tw = ctx.measureText(shortMsg).width + 12;
+          ctx.fillStyle = 'rgba(12, 19, 34, 0.92)';
+          ctx.strokeStyle = 'rgba(168, 85, 247, 0.65)';
+          ctx.lineWidth = 1;
+          drawRoundRect(mx - tw / 2, my - 10, tw, 18, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#e9d5ff';
+          ctx.textAlign = 'center';
+          ctx.fillText(shortMsg, mx, my + 3);
+          ctx.textAlign = 'left';
+        }
       });
 
       // Draw recent burst beams
@@ -747,6 +765,10 @@
       es.onmessage = (ev) => {
         try {
           const payload = JSON.parse(ev.data);
+          if (payload.type === 'reload') {
+            location.reload();
+            return;
+          }
           if (payload.type === 'state') {
             const prevLen = (state.handoffs || []).length;
             state = payload.data;
