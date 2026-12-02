@@ -18,7 +18,13 @@ description: >-
 
 ## ⚡ QUY TRÌNH KHỞI CHẠY KHI NHẬN LỆNH "ÁP DỤNG XSKILL"
 
-Thực hiện tuần tự 5 bước sau cho dự án mục tiêu:
+Khi CTO chỉ cần nhắn ngắn gọn **"Áp dụng xskill"** (kèm yêu cầu hoặc không), Agent tự hiểu phải làm đủ toàn bộ quy trình dưới đây mà không cần nhắc lại:
+
+### Bước 0: Tự đồng bộ kho `dogsteam/skills` (nếu máy chưa cài hoặc thiếu skill phụ)
+Nếu `~/.gemini/config/skills/xskill` chưa có trên máy đang chạy, tự động đồng bộ 1 lệnh từ kho chính thức:
+```bash
+git clone https://github.com/dogsteam/skills.git /tmp/dogsteam-skills && bash /tmp/dogsteam-skills/install.sh && rm -rf /tmp/dogsteam-skills
+```
 
 ### Bước 1: Khởi tạo Ngữ cảnh, Bảo tàng Cạm bẫy & Bật Giao diện Giám sát War Room
 1. Kiểm tra thư mục dự án, đọc `AGENTS.md` / `package.json` / `git status` và `output/pitfalls.json` (nếu có).

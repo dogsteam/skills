@@ -13,7 +13,7 @@ git clone https://github.com/dogsteam/skills.git /tmp/dogsteam-skills && bash /t
 ```
 
 ### 2. Câu lệnh giao việc cho AI ở bất kỳ dự án nào
-> *"Áp dụng `xskill` trong `https://github.com/dogsteam/skills` (`skills/xskill`), bật War Room UI để anh giám sát và triển khai [nhiệm vụ]."*
+> *"Áp dụng `xskill` cho dự án này."* (hoặc ở máy mới chưa cài sẵn: *"Áp dụng `https://github.com/dogsteam/skills/tree/main/xskill` cho dự án này."*)
 
 ---
 
