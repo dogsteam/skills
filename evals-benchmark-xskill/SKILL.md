@@ -35,13 +35,24 @@ description: Quy chuẩn & Kỹ năng Đánh giá Tự động E2E Evals & Bench
 
 ---
 
-## 3. QUY TRÌNH THỰC THI EVALS
+## 3. QUY TRÌNH THỰC THI EVALS (KẾT HỢP CẢ 2: VITEST + PLAYWRIGHT)
+
+### Cài đặt nhanh cho QA
 ```bash
-# 1. Chạy Unit Test & Integration Test:
+# 1. Cài Vitest (Unit Test logic Frontend)
+npm install -D vitest
+
+# 2. Cài Playwright (E2E trình duyệt thật)
+npm install -D @playwright/test && npx playwright install chromium
+```
+
+### Thực thi kiểm chứng
+```bash
+# 1. Chạy Unit Test & Integration Test (Vitest / Go test):
 npm test
 
-# 2. Chạy E2E Evals Benchmark Suite:
-npm run test:e2e || node test/e2e-benchmark.mjs
+# 2. Chạy E2E Evals Benchmark Suite (Playwright):
+npm run test:e2e || node tests/e2e/ivf_e2e_suite.mjs
 
 # 3. Xuất báo cáo vật lý kèm thời gian đo đạc:
 # Success Rate: 100% | Latency: 45ms | Verdict: PASSED

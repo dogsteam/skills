@@ -46,6 +46,24 @@ Khi CTO chỉ cần nhắn: **"Họp team để giải quyết vấn đề [ABC]
 
 ---
 
+### Nối hoạt động thật của Codex
+
+Trong War Room, chọn **Codex** hoặc **Antigravity**, rồi chọn dự án và phiên cần xem. Danh sách lấy từ dữ liệu local của hai ứng dụng. War Room gọi agent chính là **Kiến trúc sư trưởng** và hiện bản đồ đội khi nguồn ghi nhận các phiên con. Với Antigravity, nếu nguồn chỉ có tiêu đề phiên và trạng thái, giao diện hiện các thông tin đó. Danh sách thay đổi Git bao gồm thay đổi từ mọi nguồn trong thư mục.
+
+Khi ghi bàn giao, tiến trình hoặc kiểm chứng bằng `xskill-emit.mjs` và `xskill-run.mjs`, truyền cùng cặp `--platform codex|antigravity --session <ID-phiên-gốc>` bên cạnh repo, ticket và mã lượt chạy. War Room dùng cặp này để ghép nhật ký với phiên đã chọn. Khi chưa có ID thật, vẫn ghi nhật ký như trước và để trống cặp này.
+
+Khi dùng Codex, mở War Room với `--codex-session <đường-dẫn-JSONL-của-đúng-chat-hiện-tại>`. Nguồn phải thuộc chính cuộc hội thoại đang làm; không tự đọc log chat khác. Server lưu lựa chọn **local** và tự bật lại bộ theo dõi khi khởi động lần sau. Bộ theo dõi chỉ đọc loại sự kiện, thời gian và vòng đời công cụ; không sao chép prompt, nội dung reasoning, tham số hoặc kết quả công cụ. Tín hiệu này không tự chứng minh role/team độc lập hoặc kết quả kiểm thử đạt.
+
+Giao diện phân biệt **War Room kết nối** với **Codex đang xử lý / chạy công cụ / chờ / kết thúc / mất tín hiệu**. Quá 6,5 giây không nhận heartbeat thì báo mất nguồn và dừng chuyển động; không coi heartbeat là tiến độ hoàn thành. Server giám sát và khởi động lại bộ theo dõi nếu nó thoát. Trạng thái agent hoạt động phải theo lifecycle thật; không dùng vòng mô phỏng hoặc spam sự kiện `working` để làm UI có vẻ chạy.
+
+Khi tiếp nhận công việc mới, ghi `--phase intake` vào đúng repo/ticket để chuyển ngữ cảnh theo dõi. Trong cùng công việc, vẫn ghi phân công và nội dung bàn giao thật. Nhật ký chỉ lưu sự kiện công việc; heartbeat dùng luồng riêng để không làm nhật ký phình to.
+
+### Đầu mối nhận việc và luồng bắt buộc trên War Room
+
+Mọi yêu cầu mới đi qua **Kiến trúc sư trưởng (`architect`)**: nhận yêu cầu → phân tích → phân công đúng vai → thực hiện → rà soát/kiểm thử → kiến trúc sư tổng hợp → chủ dự án nghiệm thu. PM/PO chỉ tham gia khi cần làm rõ nghiệp vụ/phạm vi; UX/Frontend cho giao diện, Backend cho API/dữ liệu/hiệu năng, Git/CI cho pipeline, Deploy cho phát hành đã được yêu cầu. Kiểm thử lỗi phải bàn giao ngược về người sửa.
+
+Ghi `--phase intake|analysis|assignment|execution|verification|summary` đúng công việc đang diễn ra. `intake`, `analysis`, `summary` thuộc kiến trúc sư; `assignment` có sự kiện bàn giao từ kiến trúc sư kèm phạm vi, kết quả cần giao, tiêu chí kiểm tra. `execution` và `verification` được bộ chạy lệnh cập nhật theo vai trò. Mỗi bước chỉ ghi `done` sau khi có kết quả thật. Nghiệm thu cuối chỉ hiện hoàn tất khi có bản ghi phê duyệt của người đã được phân công; không tự đại diện CTO duyệt. Nếu một agent đóng nhiều vai thì phải hiển thị kiêm nhiệm, không gọi là kiểm tra độc lập. Không tạo lại lịch sử tiếp nhận/phân công giả cho những phiên cũ chưa ghi nhận.
+
 ### Bước 1: Khởi tạo Ngữ cảnh, Bảo tàng Cạm bẫy & Bật Giao diện Giám sát War Room
 1. Kiểm tra thư mục dự án, đọc `AGENTS.md` / `package.json` / `git status` và `output/pitfalls.json` (nếu có).
 2. **Bảo vệ repo của khách / người khác (Zero-Footprint):** Nếu là dự án nhận sửa hộ cho người khác, **không tự ý commit `AGENTS.md`, `output/` hay bất kỳ file skill nào lên Git của họ**. Dùng [project-bootstrap-template.md](./references/project-bootstrap-template.md) chỉ để đọc nội bộ hoặc ghi vào `.git/info/exclude` (file ignore cục bộ, không đụng `.gitignore`).
@@ -64,6 +82,16 @@ Khi CTO chỉ cần nhắn: **"Họp team để giải quyết vấn đề [ABC]
    # Ghi kết quả đã quan sát ở nguồn chỉ định
    node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --repo "<repo>" --ticket "<ticket>" --sha "<SHA40>" --gate test --gateStatus pass --source "GitHub Actions" --evidence "<URL lượt chạy>" --note "<kết quả>"
    ```
+
+   Giao diện mặc định tự theo dõi phiên đang chạy. Khi chuyển từ sửa công cụ sang việc CRM, ghi sự kiện vào đúng repo/ticket; không để người dùng ở phiên công cụ cũ. Khi người dùng chọn lịch sử, hiển thị rõ chế độ đó cùng nút quay về công việc hiện tại.
+
+   **Khi chạy lệnh thật:** dùng `scripts/xskill-run.mjs` thay vì chỉ khai `working` một lần. Bộ chạy ghi lúc bắt đầu, tín hiệu tiến trình mỗi 3 giây, mã thoát, thời lượng và log local. Dùng `--from` khi có bước bàn giao thật. UI dừng chuyển động nếu quá 15 giây không nhận tín hiệu mới; không bật mô phỏng để thay công việc thật.
+
+   ```bash
+   node <XSKILL_DIR>/scripts/xskill-run.mjs --project "<THƯ_MỤC_NHẬT_KÝ_LOCAL>" --cwd "<REPO>" --repo "<repo>" --ticket "<ticket>" --run "<phiên>" --sha "<SHA40>" --from be-dev --role qa --task "Kiểm tra cú pháp CRM" -- node scripts/check-syntax.cjs
+   ```
+
+   `--progress-json` chỉ dành cho lệnh có đầu ra JSONL kỹ thuật đã kiểm soát gồm `feature`, `request`, `of`, `elapsedMs`, `status`. Không chuyển log chứa bí mật vào sự kiện. `--gate test` chỉ ghi đạt/không đạt cho đúng lệnh đã chạy, không đại diện toàn bộ CI. Công cụ này chưa tự bắt mọi lệnh của Codex/Antigravity: agent phải dùng bộ chạy khi thực thi.
 
    - Dùng `--run` nếu muốn đặt tên cho các lần chạy riêng cùng SHA. Nếu không đặt tên, SHA là mã phiên. Khi chưa có SHA, cập nhật vào phiên `work`.
    - `--responsibility owner|reviewer|approver` gắn trách nhiệm với `--actor` và `--actor-kind human|agent|ci`. Chỉ ghi `--approval approved|changes-requested` khi có quyết định thật của người đã được phân công duyệt, SHA đúng và nguồn bằng chứng. Định danh CLI là bản ghi khai báo. War Room không cấp quyền duyệt trên GitHub.
@@ -112,4 +140,5 @@ Tóm tắt 4 luật bất khả xâm phạm:
 | [team-roles-and-skills.md](./references/team-roles-and-skills.md) | Bảng phân vai đầy đủ + skill riêng từng vai (Local + OpenAI Codex patterns) | Ngay khi khởi tạo team / giao việc cho từng vai |
 | [ai-guardrails-no-bs.md](./references/ai-guardrails-no-bs.md) | Luật trị bệnh AI: cấm báo cáo láo, cấm demo giả, cấm cắt xén, self-healing | Bắt buộc áp dụng suốt quá trình code & nghiệm thu |
 | [git-professional-workflow.md](./references/git-professional-workflow.md) | Quy trình Git, branch, worktree, Conventional Commits, PR & CI (`gh`) | Trước khi tạo nhánh, commit, merge hoặc xử lý PR/CI |
+| [qa-testing-guide.md](./references/qa-testing-guide.md) | Hướng dẫn cài đặt & kiểm thử kép cho QA Agent (Vitest + Playwright) | Khi QA thiết lập test, chạy kiểm thử hoặc cấu hình CI Runner |
 | [project-bootstrap-template.md](./references/project-bootstrap-template.md) | Mẫu `AGENTS.md` và checklist áp dụng `xskill` cho dự án mới/cũ | Khi lần đầu áp dụng `xskill` vào một repo |
