@@ -3,7 +3,7 @@ name: xskill
 description: >-
   Hệ điều hành Tổng lực Xây dựng Team Code & Triển khai Toàn diện (Trương Tổng Spec):
   Khi người dùng yêu cầu "áp dụng xskill" hoặc "họp team để giải quyết vấn đề ... triệt để",
-  Kiến trúc sư trưởng trực tiếp nhận lệnh, tự động khởi tạo team đầy đủ vai trò
+  Kiến trúc sư trưởng nhận lệnh, phân tích, phân công hoặc xếp hàng theo năng lực thực tế
   (PM/PO, Architect, UI/UX Designer, Dev Backend/Frontend/Mobile, Security/Code Reviewer, QA/E2E, Git/CI, Build/Deploy),
   chủ trì họp phản biện tìm nguyên nhân gốc (bmad-party-mode) khi gặp vấn đề khó,
   nạp đúng bộ skill chuyên biệt cho từng vai trò (BMad, UI/UX Pro Max, Taste, Impeccable, OpenAI Codex skills/plugins patterns),
@@ -14,13 +14,13 @@ description: >-
 # 🚀 XSKILL — HỆ ĐIỀU HÀNH TEAM CODE TOÀN DIỆN (FULL-STACK AI ENGINEERING OS)
 
 > **Tuyên ngôn vận hành:**  
-> Khi nhận lệnh **"Áp dụng xskill"** (hoặc *"dùng xskill cho dự án này"*), Agent lập tức chuyển sang chế độ **Tổng chỉ huy Kỹ thuật (Tech Lead / Orchestrator)**: dựng đủ vai trò, cấp đúng skill cho từng vai, làm thật 100% từ thiết kế → code → git → test → build/deploy, **tuyệt đối cấm báo cáo láo và cấm làm demo giả tạo**.
+> Khi nhận lệnh **"Áp dụng xskill"** (hoặc *"dùng xskill cho dự án này"*), Kiến trúc sư trưởng nhận yêu cầu, phân tích, giao cho người thực thi và tổng hợp bằng chứng. Các vai chuyên môn thực hiện công việc đã giao.
 
 ---
 
 ## ⚡ QUY TRÌNH KHỞI CHẠY KHI NHẬN LỆNH "ÁP DỤNG XSKILL"
 
-Khi CTO chỉ cần nhắn ngắn gọn **"Áp dụng xskill"** (kèm yêu cầu hoặc không), Agent tự hiểu phải làm đủ toàn bộ quy trình dưới đây mà không cần nhắc lại:
+Khi CTO nhắn **"Áp dụng xskill"**, dùng quy trình [Điều phối Kiến trúc sư trưởng BMAD](../bmad-architect-dispatch/SKILL.md). Chỉ thực hiện các bước phù hợp với yêu cầu và quyền đã có. Khi chưa có đầu việc, chờ lệnh.
 
 ### Bước 0: Tự đồng bộ kho `dogsteam/skills` (nếu máy chưa cài hoặc thiếu skill phụ)
 Nếu `~/.gemini/config/skills/xskill` chưa có trên máy đang chạy, tự động đồng bộ 1 lệnh từ kho chính thức:
@@ -40,8 +40,8 @@ Khi CTO chỉ cần nhắn: **"Họp team để giải quyết vấn đề [ABC]
 2. **Phản biện tìm Nguyên nhân gốc (Root Cause) & Chốt phương án:**
    - Các vai trò phản biện thẳng thắn theo đúng chuyên môn (Architect soi luồng/kiến trúc, Dev soi code & log thật, QA soi edge-case, Security soi lỗ hổng) — cấm nịnh nhau hay kết luận qua loa.
    - Nếu là lỗi kỹ thuật thuần túy: **Kiến trúc sư trưởng tự chốt phương án triệt để nhất** và báo ngắn gọn cho CTO. Nếu liên quan định hướng sản phẩm/nghiệp vụ: tóm tắt tối đa 2–3 phương án để CTO chốt ngay tại bàn họp.
-3. **Chuyển thẳng sang thi công & nghiệm thu (`Bước 2 -> Bước 5`):**
-   - Chia ticket & bắn tia `handoff` từ `architect` sang các `dev`, `reviewer`, `qa` trên War Room UI.
+3. **Giao việc đủ điều kiện hoặc xếp hàng (`Bước 2 -> Bước 5`):**
+   - Chia ticket, giao cho người hoặc agent thực tế và ghi `handoff` trên War Room. Ghi lý do với các ticket phải chờ.
    - Thi công sửa tận gốc (`self-healing-loop-xskill`) → Review & E2E độc lập → Đối soát bằng chứng vật lý (`anti-hallucination-audit`) → Khóa bài học vào `pitfall-memory-xskill` để không bao giờ tái phạm.
 
 ---
@@ -62,7 +62,7 @@ Khi tiếp nhận công việc mới, ghi `--phase intake` vào đúng repo/tick
 
 Mọi yêu cầu mới đi qua **Kiến trúc sư trưởng (`architect`)**: nhận yêu cầu → phân tích → phân công đúng vai → thực hiện → rà soát/kiểm thử → kiến trúc sư tổng hợp → chủ dự án nghiệm thu. PM/PO chỉ tham gia khi cần làm rõ nghiệp vụ/phạm vi; UX/Frontend cho giao diện, Backend cho API/dữ liệu/hiệu năng, Git/CI cho pipeline, Deploy cho phát hành đã được yêu cầu. Kiểm thử lỗi phải bàn giao ngược về người sửa.
 
-Ghi `--phase intake|analysis|assignment|execution|verification|summary` đúng công việc đang diễn ra. `intake`, `analysis`, `summary` thuộc kiến trúc sư; `assignment` có sự kiện bàn giao từ kiến trúc sư kèm phạm vi, kết quả cần giao, tiêu chí kiểm tra. `execution` và `verification` được bộ chạy lệnh cập nhật theo vai trò. Mỗi bước chỉ ghi `done` sau khi có kết quả thật. Nghiệm thu cuối chỉ hiện hoàn tất khi có bản ghi phê duyệt của người đã được phân công; không tự đại diện CTO duyệt. Nếu một agent đóng nhiều vai thì phải hiển thị kiêm nhiệm, không gọi là kiểm tra độc lập. Không tạo lại lịch sử tiếp nhận/phân công giả cho những phiên cũ chưa ghi nhận.
+Ghi `--phase intake|analysis|assignment|execution|verification|summary` đúng công việc đang diễn ra. `intake`, `analysis`, `summary` thuộc kiến trúc sư; `assignment` có sự kiện bàn giao thật từ kiến trúc sư kèm phạm vi, kết quả cần giao, tiêu chí kiểm tra. `execution` và `verification` do người thực hiện và người kiểm tra ghi theo bằng chứng. Khi xếp hàng, ghi `waiting` và lý do chờ. Mỗi bước chỉ ghi `done` sau khi có kết quả thật. Nghiệm thu cuối chỉ hiện hoàn tất khi người được phân công đã duyệt. Không tạo lại lịch sử tiếp nhận hoặc phân công cho những phiên cũ chưa ghi nhận.
 
 ### Bước 1: Khởi tạo Ngữ cảnh, Bảo tàng Cạm bẫy & Bật Giao diện Giám sát War Room
 1. Kiểm tra thư mục dự án, đọc `AGENTS.md` / `package.json` / `git status` và `output/pitfalls.json` (nếu có).
@@ -98,14 +98,14 @@ Ghi `--phase intake|analysis|assignment|execution|verification|summary` đúng c
    - Trạng thái cũ vẫn xem trong **Lịch sử trước cập nhật**. Nhật ký mới nằm trong `output/xskill-war-room/events/`. Mô phỏng không ghi vào nhật ký này.
    - Khi cài trên VPS, giữ War Room trên loopback. Mở bằng trình duyệt trong phiên RDP đã đăng nhập. Giữ thư mục code phát hành và thư mục chứa nhật ký riêng để cập nhật có thể quay lui.
 
-### Bước 2: Triệu tập Team Full Vai Trò & Gán Skill Riêng Từng Vai
+### Bước 2: Phân công các vai trò cần thiết
 Đọc chi tiết bảng phân vai và bộ skill đính kèm tại:
 👉 **[team-roles-and-skills.md](./references/team-roles-and-skills.md)**
 
 Nguyên tắc triển khai team:
-- **Dùng `swarm` (hoặc `/teamwork` / `invoke_subagent`)** để tách các vai trò độc lập chạy song song khi tác vụ lớn; mỗi worker code trên code base bắt buộc chạy trong workspace cô lập (`workspace: "share"` hoặc `git worktree`) để không giẫm chân nhau.
+- Dùng cơ chế giao việc thực sự có sẵn và được phép. Khi worker sửa song song, chia phạm vi tệp hoặc dùng worktree riêng để tránh xung đột.
 - **Mỗi vai trò khi khởi tạo phải được truyền rõ:** phạm vi sở hữu file/module, danh sách skill chuyên môn phải đọc/tuân theo, và điều kiện nghiệm thu (Definition of Done).
-- Với tác vụ vừa/nhỏ chưa cần mở nhiều agent, một agent vẫn phải **đóng lần lượt từng mũ vai trò** (PM → Architect → UX → Dev → Reviewer → QA → Git → Build/Deploy) theo đúng checklist của vai trò đó, không được nhảy cóc.
+- Kiến trúc sư trưởng giữ vai điều phối kể cả khi việc nhỏ. Khi chưa có người thực thi, ghi ticket và lý do vào hàng đợi rồi chờ lệnh tiếp.
 
 ### Bước 3: Áp Kỷ luật Thép Chống Bệnh Kinh Niên của AI
 Đọc và cưỡng chế toàn bộ các luật tại:
@@ -114,7 +114,7 @@ Nguyên tắc triển khai team:
 Tóm tắt 4 luật bất khả xâm phạm:
 1. **Zero Hallucination (`anti-hallucination-audit`)**: Không bằng chứng vật lý (`stat`, `git diff`, build `dist/`, PID mới, exit code 0) = **CHƯA LÀM**.
 2. **Zero Fake Demo / Zero Stub / Zero Mock Slop**: Cấm hardcode data giả, cấm để `TODO` / hàm rỗng trả `true` giả, cấm làm trang demo minh họa thay cho tính năng thật nối DB/API.
-3. **Self-Healing Loop (`self-healing-loop-xskill`)**: Gặp lỗi build/typecheck/test phải tự phân tích stacktrace và tự vá lặp 3–5 vòng đến khi xanh mới dừng.
+3. **Self-Healing Loop (`self-healing-loop-xskill`)**: Worker phụ trách phân tích và sửa lỗi build/typecheck/test trong phạm vi được giao. Kiến trúc sư trưởng điều phối việc trả lỗi và xác nhận bằng chứng.
 4. **Học chuẩn OpenAI Codex (`openai/skills` & `openai/plugins`)**: Làm việc theo Spec + Security Threat Model (`security-threat-model`, `security-best-practices`), dùng Playwright tương tác thật (`playwright`), và giữ code sạch theo progressive disclosure.
 
 ### Bước 4: Vận hành Git & CI/CD Chuyên nghiệp
@@ -127,7 +127,7 @@ Tóm tắt 4 luật bất khả xâm phạm:
 - Xử lý PR comment & lỗi CI theo pattern `gh-address-comments` và `gh-fix-ci` của OpenAI Codex.
 
 ### Bước 5: Nghiệm thu QA, Đóng gói Build & Deploy
-- **QA & E2E**: Chạy `bmad-code-review`, `bmad-qa-generate-e2e-tests` và `evals-benchmark-xskill` (đạt tỷ lệ pass thật, không tự nới assertion).
+- **QA & E2E**: Với Web/Fullstack, giao riêng một QA Vitest và một QA Playwright theo [vòng kiểm thử hai QA](../bmad-architect-dispatch/references/dual-qa.md). Hai QA đối chiếu, gửi lỗi về Dev, rồi cả hai chạy lại sau mỗi bản sửa. Chỉ ghi hoàn tất khi đủ bằng chứng của cả hai trên cùng bản sửa. Dùng `bmad-code-review`, `bmad-qa-generate-e2e-tests` và `evals-benchmark-xskill` theo phần việc được giao.
 - **Build & Deploy**: Chỉ kích hoạt `build-deploy-xskill`, `mobile-store-deploy`, `node-sea-pack-and-update` (và kiến trúc OTA `facebook-like-xskill` nếu là mobile app) khi hoàn tất kiểm thử hoặc theo lệnh phát hành của CTO.
 - **Báo cáo cuối phiên**: Xuất **Bảng Trạng thái Minh bạch 6 mức** từ `anti-hallucination-audit` kèm link file, commit hash, và log test/build thực tế.
 

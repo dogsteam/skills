@@ -55,6 +55,6 @@ Tài liệu này tích hợp `anti-hallucination-audit`, `self-healing-loop-xski
 
 1. **Self-Healing Loop (`self-healing-loop-xskill`):**
    - Khi build, typecheck, lint hoặc test fail -> đọc nguyên văn `stderr` / stacktrace -> xác định đúng nguyên nhân gốc -> vá -> chạy lại kiểm tra.
-   - Lặp tối đa **3–5 vòng tự động**. Chỉ báo lên CTO khi bế tắc phần cứng/tài khoản/quyền truy cập/quyết sách kinh doanh.
+   - Giới hạn **3–5 lượt thử** áp dụng cho cùng một cách tự sửa của worker. Khi hết lượt mà lỗi còn, báo nguyên nhân để đổi cách xử lý. [Vòng bàn giao giữa hai QA và Dev](../../bmad-architect-dispatch/references/dual-qa.md) tiếp tục qua các bản sửa cho đến khi đủ tiêu chí nghiệm thu. Vướng hạ tầng, tài khoản, quyền truy cập hoặc quyết sách thì giữ việc mở và báo điều cần gỡ.
 2. **Pitfall Memory (`pitfall-memory-xskill`):**
    - Bất kỳ lỗi khó nào vừa mất công gỡ xong (lỗi build native, xung đột port, race condition, cấu hình môi trường...) đều phải ghi vào `output/pitfalls.json` hoặc mục Pitfalls trong `AGENTS.md` để cả team không bao giờ dẫm lại lần thứ 2.

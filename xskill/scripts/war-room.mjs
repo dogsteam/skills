@@ -6,12 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { appendEvent, createEvent, createStore, demoState } from './war-room-state.mjs';
+import { createSourceMonitor } from './war-room-sources.mjs';
 
 const { values } = parseArgs({ options: {
   project: { type: 'string', default: process.cwd() },
   port: { type: 'string', default: '4399' },
   mission: { type: 'string', default: '' },
-  open: { type: 'boolean' }
+  open: { type: 'boolean' },
+  'codex-session': { type: 'string' }
 } });
 const project = path.resolve(values.project);
 const port = Number(values.port);
@@ -22,12 +24,18 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/war-room.css', ['war-room.css', 'text/css; charset=utf-8']],
   ['/war-room.js', ['war-room.js', 'text/javascript; charset=utf-8']],
-  ['/war-room-map.js', ['war-room-map.js', 'text/javascript; charset=utf-8']]
+  ['/war-room-flow.js', ['war-room-flow.js', 'text/javascript; charset=utf-8']],
+  ['/war-room-log.js', ['war-room-log.js', 'text/javascript; charset=utf-8']],
+  ['/war-room-map.js', ['war-room-map.js', 'text/javascript; charset=utf-8']],
+  ['/war-room-monitor.js', ['war-room-monitor.js', 'text/javascript; charset=utf-8']]
 ]);
 const store = createStore(project, values.mission);
 const output = path.join(project, 'output');
+const monitor = createSourceMonitor({ journalProject: project });
+const projectStores = new Map();
 const clients = new Set();
 let published;
+let publishedActivity;
 
 function ignoreLocalFiles() {
   const exclude = path.join(project, '.git', 'info', 'exclude');
@@ -42,14 +50,62 @@ function frame(state) {
   return `data: ${JSON.stringify(state)}\n\n`;
 }
 
+function readActivity() {
+  const directory = path.join(output, 'xskill-war-room');
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(directory, 'codex-activity.json'), 'utf8'));
+    const age = Date.now() - Date.parse(value.adapterSeenAt);
+    if (!Number.isFinite(age) || age > 6500 || age < -5000) { value.active = false; value.mode = 'offline'; }
+    try { value.scope = JSON.parse(fs.readFileSync(path.join(directory, 'current-context.json'), 'utf8')); } catch {}
+    return value;
+  } catch { return null; }
+}
+
+function readProjectRuns(directory) {
+  if (directory === project) return store.read().runs;
+  if (!projectStores.has(directory) &&
+      fs.existsSync(path.join(directory, 'output', 'xskill-war-room', 'events'))) {
+    projectStores.set(directory, createStore(directory, ''));
+  }
+  return projectStores.get(directory)?.read().runs ?? [];
+}
+
+function linkedRuns(source, detail) {
+  const root = detail.members[0];
+  const directory = detail.project.directory;
+  const journals = new Set([directory, project]);
+  const linked = [...journals].flatMap(readProjectRuns).filter(run => run.events.some(event =>
+    !event.ignored && event.platform === source && event.session === root.id
+  ));
+  if (linked.length || source !== 'codex') return linked;
+  // Older installations kept the Codex journal in the project that launched War Room.
+  for (const source of monitor.list()) for (const workspace of source.projects) journals.add(workspace.directory);
+  return [...journals].flatMap(journal => {
+    const metadata = path.join(journal, 'output', 'xskill-war-room');
+    try {
+      const sessionFile = fs.readFileSync(path.join(metadata, 'codex-session.path'), 'utf8').trim();
+      if (!path.basename(sessionFile).endsWith(`-${root.id}.jsonl`)) return [];
+      const context = JSON.parse(fs.readFileSync(path.join(metadata, 'current-context.json'), 'utf8'));
+      if (context.repo !== path.basename(directory)) return [];
+      return readProjectRuns(journal).filter(run => run.repo === context.repo && run.ticket === context.ticket &&
+        run.run === context.run && (!context.sha || run.sha === context.sha));
+    } catch { return []; }
+  });
+}
+
 function publish() {
   const state = store.read();
+  const activity = readActivity();
+  const signature = JSON.stringify(activity);
   if (state !== published) {
     published = state;
-    const message = frame(state);
+    const message = frame({ ...state, activity });
     for (const client of clients) client.write(message);
+  } else if (signature !== publishedActivity) {
+    for (const client of clients) client.write(`event: activity\ndata: ${signature}\n\n`);
   }
-  return state;
+  publishedActivity = signature;
+  return { ...state, activity };
 }
 
 function json(response, status, body) {
@@ -71,7 +127,8 @@ async function parseEvent(request) {
 const server = http.createServer(async (request, response) => {
   try {
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const route = new URL(request.url, origin).pathname;
+    const url = new URL(request.url, origin);
+    const route = url.pathname;
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Security-Policy', "default-src 'self'; object-src 'none'; frame-ancestors 'none'");
     const actualPort = server.address().port;
@@ -84,6 +141,14 @@ const server = http.createServer(async (request, response) => {
       return response.end(fs.readFileSync(path.join(uiDirectory, name)));
     }
     if (request.method === 'GET' && route === '/api/state') return json(response, 200, publish());
+    if (request.method === 'GET' && route === '/api/sources') return json(response, 200, monitor.list());
+    if (request.method === 'GET' && route === '/api/monitor') {
+      const source = url.searchParams.get('source');
+      const detail = monitor.inspect(source, url.searchParams.get('project'), url.searchParams.get('session'));
+      return detail
+        ? json(response, 200, { ...detail, runs: linkedRuns(source, detail) })
+        : json(response, 404, { error: 'Dự án hoặc phiên đã rời nguồn theo dõi' });
+    }
     if (request.method === 'GET' && route === '/api/demo') return json(response, 200, demoState());
     if (request.method === 'GET' && route === '/api/events') {
       response.writeHead(200, {
@@ -121,6 +186,22 @@ const server = http.createServer(async (request, response) => {
 
 let poll;
 let heartbeat;
+let watcher;
+let stopping = false;
+function startWatcher() {
+  const directory = path.join(output, 'xskill-war-room');
+  const config = path.join(directory, 'codex-session.path');
+  if (values['codex-session']) fs.writeFileSync(config, path.resolve(values['codex-session']));
+  if (!fs.existsSync(config)) return;
+  const source = fs.readFileSync(config, 'utf8').trim();
+  if (!source || !fs.existsSync(source)) { console.error('Không tìm thấy session Codex đã chọn'); return; }
+  const lock = path.join(directory, 'codex-watcher.pid');
+  try { if (fs.existsSync(lock)) { process.kill(Number(fs.readFileSync(lock, 'utf8')), 0); return; } } catch {}
+  watcher = spawn(process.execPath, [fileURLToPath(new URL('./watch-codex.mjs', import.meta.url)), '--project', project, '--session', source], { stdio: 'ignore' });
+  watcher.on('error', error => console.error('Không khởi động được bộ theo dõi Codex:', error.message));
+  watcher.once('exit', () => { watcher = null; if (!stopping) setTimeout(startWatcher, 2000).unref(); });
+}
+
 function listen(actualPort, retries) {
   const onError = error => {
     server.removeListener('listening', onListening);
@@ -131,6 +212,7 @@ function listen(actualPort, retries) {
     server.removeListener('error', onError);
     const url = `http://127.0.0.1:${server.address().port}`;
     ignoreLocalFiles();
+    startWatcher();
     fs.writeFileSync(path.join(output, 'xskill-war-room.url'), url);
     fs.writeFileSync(path.join(output, 'xskill-war-room.pid'), String(process.pid));
     poll = setInterval(() => {
@@ -154,6 +236,8 @@ function listen(actualPort, retries) {
 }
 
 function stop() {
+  stopping = true;
+  if (watcher) watcher.kill('SIGTERM');
   clearInterval(poll);
   clearInterval(heartbeat);
   for (const client of clients) client.end();

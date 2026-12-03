@@ -4,9 +4,9 @@ import { parseArgs } from 'node:util';
 import { appendEvent, createEvent } from './war-room-state.mjs';
 
 const flags = [
-  'repo', 'ticket', 'run', 'sha', 'mission', 'role', 'status', 'task', 'files', 'actor', 'actor-kind',
+  'phase', 'repo', 'ticket', 'run', 'sha', 'mission', 'role', 'status', 'task', 'files', 'actor', 'actor-kind',
   'responsibility', 'required-roles', 'loaded-skills', 'from', 'to', 'handoff', 'gate', 'gateStatus',
-  'evidence', 'source', 'note', 'approval'
+  'evidence', 'source', 'note', 'approval', 'platform', 'session'
 ];
 
 try {

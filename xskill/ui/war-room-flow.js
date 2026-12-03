@@ -1,0 +1,62 @@
+export const phases = [
+  ['intake', 'Nhận yêu cầu', 'Kiến trúc sư trưởng'],
+  ['analysis', 'Phân tích', 'Kiến trúc sư · PM/PO khi cần'],
+  ['assignment', 'Giao đúng vai', 'Kiến trúc sư phân công'],
+  ['execution', 'Thực hiện', 'Dev / UX / Git / Deploy'],
+  ['verification', 'Rà soát & kiểm thử', 'Reviewer · QA'],
+  ['summary', 'Tổng hợp bàn giao', 'Kiến trúc sư trưởng'],
+  ['acceptance', 'Anh nghiệm thu', 'Chủ dự án / CTO']
+];
+
+export function workflowOf(run) {
+  const events = run.events.filter(event => !event.ignored);
+  const steps = phases.map(([id, name, owner]) => {
+    if (id === 'acceptance') return { id, name, owner, status: run.approval?.status === 'approved' ? 'done' : run.approval?.status === 'changes-requested' ? 'blocked' : 'pending' };
+    const phaseEvents = events.filter(event => event.phase === id);
+    const last = phaseEvents.at(-1);
+    // All participating roles must finish; a single green role cannot finish a phase.
+    const latestByRole = new Map(phaseEvents.filter(event => event.role).map(event => [event.role, event]));
+    const values = [...latestByRole.values()].map(event => event.status);
+    const required = id === 'verification' ? (run.requiredRoles ?? []).filter(role => ['qa', 'reviewer'].includes(role)) : [];
+    const missing = required.some(role => !latestByRole.has(role));
+    const result = values.includes('blocked') ? 'blocked' : values.includes('working') ? 'working' :
+      values.includes('waiting') || (missing && phaseEvents.length) ? 'waiting' : values.length && values.every(value => value === 'done') ? 'done' :
+      last?.handoff ? 'done' : 'pending';
+    return { id, name, owner, status: result, task: last?.handoff ?? last?.task, actor: last?.actor };
+  });
+  const active = steps.find(step => step.status === 'blocked') ?? steps.find(step => step.status === 'working') ?? steps.find(step => step.status === 'waiting');
+  const unfinished = steps.find(step => step.status !== 'done');
+  const next = active ? steps[steps.indexOf(active) + 1] : unfinished;
+  const { owner, reviewer } = run.responsibilities ?? {};
+  const independentReview = Boolean(owner && reviewer && owner.id !== reviewer.id);
+  const result = runResult(run, events);
+  return {
+    steps, active, next, result,
+    missingIntake: !events.some(event => event.phase === 'intake' && event.role === 'architect'),
+    independentReview
+  };
+}
+
+function runResult(run, events) {
+  const roles = run.roles ?? [];
+  if (run.approval?.status === 'changes-requested') {
+    return { status: 'blocked', label: 'Cần sửa theo yêu cầu nghiệm thu' };
+  }
+  if (roles.some(role => role.status === 'blocked') || Object.values(run.gates ?? {}).some(gate => gate.status === 'fail')) {
+    return { status: 'blocked', label: 'Việc đang kẹt' };
+  }
+  if (roles.some(role => role.status === 'working')) {
+    return { status: 'working', label: 'Việc đang làm' };
+  }
+  // A new execution or verification step after handover needs a fresh summary.
+  const lastWork = events.findLast(event => ['summary', 'execution', 'verification'].includes(event.phase));
+  if (lastWork?.phase === 'summary' && lastWork.status === 'done') {
+    return run.approval?.status === 'approved' && run.approval.ts >= lastWork.ts
+      ? { status: 'approved', label: 'Đã nghiệm thu' }
+      : { status: 'done', label: 'Đã bàn giao · Chờ anh nghiệm thu' };
+  }
+  if (roles.some(role => role.status === 'waiting') || events.some(event => event.role || event.handoff)) {
+    return { status: 'waiting', label: 'Việc chưa bàn giao' };
+  }
+  return { status: 'pending', label: 'Chưa ghi nhận tiến độ' };
+}

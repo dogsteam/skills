@@ -1,10 +1,6 @@
 # 🧪 HƯỚNG DẪN CÀI ĐẶT & KIỂM THỬ KÉP CHO QA AGENT (VITEST + PLAYWRIGHT)
 
-> **Quy tắc bắt buộc cho QA Agent (`qa`):**  
-> Với mọi dự án Web / Fullstack, QA Agent **bắt buộc phải sử dụng kết hợp cả 2 lớp kiểm thử**:
-> 1. **Vitest** — Kiểm thử đơn vị (Unit Test) cho toàn bộ logic tính toán, hàm xử lý nghiệp vụ thuần (< 1 giây).
-> 2. **Playwright** — Kiểm thử đầu cuối (E2E) trên trình duyệt thật + API/DB thật (bắt lỗi UI, network 4xx/5xx, console error).
-> *(Nếu dự án có Backend Go/Python/Node API, chạy kèm test backend chuẩn như `go test -race ./...`).*
+Mỗi lớp có một QA riêng. Xem [quy trình hai QA](../../bmad-architect-dispatch/references/dual-qa.md) để phân công, đối chiếu kết quả, trả lỗi cho Dev và chạy lại đến khi đủ tiêu chí nghiệm thu. Các bài kiểm tra backend đã có trong dự án vẫn thuộc phạm vi cần chạy nếu ticket yêu cầu.
 
 ---
 
@@ -15,14 +11,14 @@
 | **Mục tiêu kiểm tra** | Công thức tính toán, validate dữ liệu, parse/format, sắp xếp, state thuần | Giao diện hiển thị thật trên Chrome, click/nhập liệu, gọi API thật & lưu DB |
 | **Tốc độ** | Cực nhanh (tính bằng mili-giây, `< 1s`) | Trung bình (`10s - 60s` tùy số luồng) |
 | **Phụ thuộc** | Không cần mở server, không cần mạng/VPN | Cần server đang chạy (`localhost` hoặc VPS) + Chromium |
-| **Khi nào chạy** | Chạy ngay sau **mỗi lần sửa code** | Chạy **trước khi build/deploy** hoặc trên CI Runner |
+| **Khi nào chạy** | Bản ban đầu và mỗi bản sửa được giao lại | Bản ban đầu và mỗi bản sửa được giao lại, trên ứng dụng phục vụ đúng bản đó |
 
 ---
 
-## 2. CÁCH CÀI ĐẶT CẢ 2 CHO QA
+## 2. CHUẨN BỊ MÔI TRƯỜNG KIỂM THỬ
 
 ### A. Cài đặt Vitest (Frontend Unit Test)
-Trong thư mục ứng dụng Frontend dùng Vite (VD: `frontend/apps/web`):
+Ưu tiên lệnh và phiên bản đã có trong repo. Nếu thiếu, QA Vitest tự chuẩn bị bằng package manager của dự án. Ví dụ khi repo dùng npm và cho phép thêm dependency:
 
 ```bash
 # 1. Cài đặt Vitest vào devDependencies
@@ -41,8 +37,9 @@ npm run test
 - **Quy ước đặt file test:** Đặt trong `__tests__/*.test.js` (hoặc `*.test.ts`).
 - **Yêu cầu chất lượng:** Phải export và test trực tiếp các hàm logic thật của dự án; **cấm** copy-paste lại logic vào file test để tự test chính mình, **cấm** mock giả làm sai lệch hành vi thật.
 
-### B. Cài đặt Playwright (E2E Browser Test)
-Tại thư mục gốc dự án hoặc thư mục E2E:
+### B. Dùng Playwright (E2E UI và API)
+
+Ưu tiên runner Playwright đã cài, theo cấu hình dự án hoặc file local nêu trong [quy trình hai QA](../../bmad-architect-dispatch/references/dual-qa.md). Dùng lệnh kiểm thử sẵn có và xác nhận URL, port và bản build của ứng dụng đích. Các lệnh cài bên dưới chỉ dành cho môi trường khác khi cần và được phép bổ sung:
 
 ```bash
 # 1. Cài đặt Playwright (hoặc @playwright/test)
@@ -83,7 +80,4 @@ Khi chạy tự động trên GitHub Actions Self-Hosted Runner (`runs-on: [self
 
 ## 4. TIÊU CHÍ NGHIỆM THU CỦA QA AGENT
 
-Một task chỉ được QA đánh dấu **PASS** khi có đủ bằng chứng log chạy thực tế (`xskill-run.mjs`):
-1. **Vitest:** `Exit Code = 0`, 100% test cases PASS.
-2. **Backend Test (nếu có):** `go test -race ./...` (hoặc tương đương) đạt `Exit Code = 0`.
-3. **Playwright E2E:** Không có `pageerror`, không có console error nghiêm trọng, tỷ lệ pass đạt ngưỡng quy định (`>= 98%` / `100%` luồng trọng yếu).
+Mỗi QA lưu log hoặc báo cáo riêng theo ticket và bản sửa. Vitest cần chạy đạt toàn bộ unit test bắt buộc. Playwright cần chạy đạt toàn bộ bài UI và API bắt buộc. Các bài backend thuộc tiêu chí nghiệm thu cũng phải đạt. Chỉ tổng hợp **PASS** khi đủ bằng chứng của cả hai QA và không còn lỗi mở trong phạm vi nghiệm thu.

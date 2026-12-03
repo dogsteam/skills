@@ -56,12 +56,16 @@ function label(value, field) {
 export function createEvent(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Sự kiện phải là một object');
   const { repo, ticket, run, sha, role, status, actor, actorKind, responsibility, requiredRoles,
-    loadedSkills, files, from, to, handoff, mission, task, gate, gateStatus, evidence, source, note, approval } = input;
+    loadedSkills, files, from, to, handoff, mission, task, gate, gateStatus, evidence, source, note, approval, phase,
+    platform, session } = input;
   if (Boolean(repo) !== Boolean(ticket) || (run && !repo) || (sha && !repo)) {
     throw new Error('Cần --repo và --ticket khi khai phiên hoặc SHA');
   }
   if (sha !== undefined && (typeof sha !== 'string' || !/^[a-f\d]{40}$/i.test(sha))) {
     throw new Error('--sha phải là SHA Git đủ 40 ký tự');
+  }
+  if ((platform !== undefined || session !== undefined) && (!platform || !session || !repo)) {
+    throw new Error('Cần --platform, --session, --repo và --ticket để gắn nhật ký với phiên');
   }
 
   const event = {
@@ -71,8 +75,11 @@ export function createEvent(input) {
     ticket: label(ticket, 'Ticket'),
     run: label(run, 'Phiên') ?? sha?.toLowerCase() ?? (repo ? 'work' : undefined),
     sha: sha?.toLowerCase(),
+    platform: platform === undefined ? undefined : choice(platform, ['codex', 'antigravity'], 'Nền tảng'),
+    session: label(session, 'ID phiên nguồn'),
     mission: valueOf(mission, 'Mục tiêu'),
     task: valueOf(task, 'Công việc'),
+    phase: phase === undefined ? undefined : choice(phase, ['intake', 'analysis', 'assignment', 'execution', 'verification', 'summary'], 'Bước công việc'),
     note: valueOf(note, 'Ghi chú')
   };
 
@@ -127,13 +134,22 @@ export function createEvent(input) {
       event.approval = choice(approval, ['approved', 'changes-requested'], 'Quyết định');
     }
   }
+  if (['intake', 'analysis', 'summary'].includes(event.phase) && event.role !== 'architect') {
+    throw new Error('Bước nhận việc, phân tích và tổng hợp cần vai trò architect');
+  }
+  if (event.phase === 'assignment' && (!event.handoff || event.from !== 'architect')) {
+    throw new Error('Phân công cần bàn giao từ architect');
+  }
   if (!event.role && !event.handoff && !event.gate && !event.mission && !event.approval && !event.responsibility &&
       !event.requiredRoles && !event.task) throw new Error('Chưa có nội dung cập nhật');
   return event;
 }
 
 function scopeId(event) {
-  return event.repo ? JSON.stringify([event.repo, event.ticket, event.run]) : 'legacy';
+  if (!event.repo) return 'legacy';
+  const scope = [event.repo, event.ticket, event.run];
+  if (event.platform && event.session) scope.push(event.platform, event.session);
+  return JSON.stringify(scope);
 }
 
 function createRun({ id, repo = null, ticket = null, run = null, mission = '', ts = null }) {
@@ -231,6 +247,12 @@ export function appendEvent(project, event) {
   const target = path.join(directory, filename);
   fs.writeFileSync(temporary, JSON.stringify(event), { flag: 'wx' });
   fs.renameSync(temporary, target);
+  if (event.phase === 'intake' && event.repo && event.ticket) {
+    const context = path.join(project, 'output', 'xskill-war-room', 'current-context.json');
+    const temp = context + '.tmp';
+    fs.writeFileSync(temp, JSON.stringify({ repo: event.repo, ticket: event.ticket, run: event.run, sha: event.sha }));
+    fs.renameSync(temp, context);
+  }
   return event;
 }
 
