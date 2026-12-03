@@ -54,15 +54,21 @@ Khi CTO chỉ cần nhắn: **"Họp team để giải quyết vấn đề [ABC]
    ```bash
    node ~/.gemini/config/skills/xskill/scripts/war-room.mjs --project "<PROJECT_DIR>" --mission "<MỤC_TIÊU_DỰ_ÁN>" --open
    ```
-   Trong suốt quá trình làm việc, mỗi vai trò (hoặc Coordinator thay mặt các vai trò) **bắt buộc phát sự kiện cập nhật** qua `xskill-emit.mjs` khi nhận việc, bàn giao sang vai trò khác, hoặc chốt cổng kiểm chứng:
+   Ghi sự kiện theo repo, ticket và phiên chạy. Lệnh ghi nhật ký vẫn hoạt động khi giao diện đang tắt. Khi có SHA mới, dùng một phiên mới để bằng chứng cũ không đi theo bản mới.
+
    ```bash
-   # Cập nhật trạng thái vai trò:
-   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --role <pm|po|architect|ux|be-dev|fe-dev|reviewer|qa|git-ci|deploy|secretary> --status <working|done|waiting|blocked> --task "<việc đang làm>" --files "a.ts,b.ts"
-   # Bắn tia bàn giao từ vai trò A sang B:
-   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --from <roleA> --to <roleB> --handoff "<nội dung bàn giao>"
-   # Cập nhật cổng kiểm chứng vật lý:
-   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --gate <diff|build|test|security> --gateStatus <pass|fail> --note "<bằng chứng>"
+   # Ghi phân công và kỹ năng đã nạp thật
+   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --repo "<repo>" --ticket "<ticket>" --sha "<SHA40>" --role git-ci --actor "<id>" --actor-kind agent --responsibility owner --required-roles git-ci,reviewer,qa --status working --task "<việc đang làm>" --loaded-skills "<skill đã nạp>"
+   # Ghi bàn giao trong cùng một phiên
+   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --repo "<repo>" --ticket "<ticket>" --sha "<SHA40>" --from git-ci --to qa --handoff "<bàn giao>"
+   # Ghi kết quả đã quan sát ở nguồn chỉ định
+   node ~/.gemini/config/skills/xskill/scripts/xskill-emit.mjs --project "<PROJECT_DIR>" --repo "<repo>" --ticket "<ticket>" --sha "<SHA40>" --gate test --gateStatus pass --source "GitHub Actions" --evidence "<URL lượt chạy>" --note "<kết quả>"
    ```
+
+   - Dùng `--run` nếu muốn đặt tên cho các lần chạy riêng cùng SHA. Nếu không đặt tên, SHA là mã phiên. Khi chưa có SHA, cập nhật vào phiên `work`.
+   - `--responsibility owner|reviewer|approver` gắn trách nhiệm với `--actor` và `--actor-kind human|agent|ci`. Chỉ ghi `--approval approved|changes-requested` khi có quyết định thật của người đã được phân công duyệt, SHA đúng và nguồn bằng chứng. Định danh CLI là bản ghi khai báo. War Room không cấp quyền duyệt trên GitHub.
+   - Trạng thái cũ vẫn xem trong **Lịch sử trước cập nhật**. Nhật ký mới nằm trong `output/xskill-war-room/events/`. Mô phỏng không ghi vào nhật ký này.
+   - Khi cài trên VPS, giữ War Room trên loopback. Mở bằng trình duyệt trong phiên RDP đã đăng nhập. Giữ thư mục code phát hành và thư mục chứa nhật ký riêng để cập nhật có thể quay lui.
 
 ### Bước 2: Triệu tập Team Full Vai Trò & Gán Skill Riêng Từng Vai
 Đọc chi tiết bảng phân vai và bộ skill đính kèm tại:
