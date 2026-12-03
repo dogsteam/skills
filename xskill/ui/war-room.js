@@ -1,3 +1,5 @@
+import { drawHandoffs } from './war-room-map.js';
+
 const get = id => document.getElementById(id);
 const titles = {
   blocked: 'Đang kẹt', working: 'Đang làm', waiting: 'Đang chờ', done: 'Đã xong',
@@ -15,9 +17,9 @@ const live = { snapshot: null, selected: null };
 const demo = { snapshot: null, selected: null };
 let showDemo = false;
 let selectedRole;
-let selectedTab = 'log';
+let selectedTab = 'radar';
 let visibleEvents = limit;
-let visibleHandoffs = limit;
+let demoTimer;
 let freshHandoff;
 let closed = false;
 
@@ -70,7 +72,7 @@ function changesTab(tab, focus = false) {
 function resetSelection() {
   selectedRole = undefined;
   visibleEvents = limit;
-  visibleHandoffs = limit;
+  get('handoffs-only').checked = false;
   freshHandoff = undefined;
 }
 
@@ -104,7 +106,7 @@ function paintRuns(run) {
     button.dataset.focusKey = 'run-' + item.id;
     if (item.id === run?.id) button.setAttribute('aria-current', 'true');
     button.append(el('strong', item.ticket ?? 'Lịch sử trước cập nhật'));
-    if (item.repo) button.append(el('small', `${item.repo}${item.sha ? ` · ${item.sha.slice(0, 7)}` : ''}`));
+    if (item.repo) button.append(el('small', `${item.repo}${item.sha && !showDemo ? ` · ${item.sha.slice(0, 7)}` : ''}`));
     if (item.run && item.run !== item.sha && item.run !== 'work' && !showDemo) button.append(el('small', item.run));
     button.addEventListener('click', () => {
       activeView().selected = item.id;
@@ -124,6 +126,12 @@ function roleName(run, id) {
 
 function paintHeader(run) {
   const blocked = run.roles.filter(role => role.status === 'blocked');
+  const working = run.roles.filter(role => role.status === 'working').length;
+  get('hud-summary').replaceChildren(
+    el('span', 'Đang làm ' + working),
+    el('span', 'Bàn giao ' + run.handoffs.length),
+    ...(blocked.length ? [status('blocked')] : [])
+  );
   get('run-repo').textContent = run.repo ?? '';
   get('run-title').textContent = run.ticket ?? 'Lịch sử trước cập nhật';
   get('run-mission').textContent = run.mission ?? '';
@@ -132,7 +140,7 @@ function paintHeader(run) {
     run.roles.some(role => role.status === 'waiting') ? 'waiting' : undefined;
   const metadata = [when(run.updatedAt)];
   if (summary) metadata.unshift(status(summary));
-  if (run.sha) {
+  if (run.sha && !showDemo) {
     const sha = el('code', run.sha.slice(0, 12));
     sha.title = run.sha;
     metadata.push(sha);
@@ -158,7 +166,8 @@ function eventTitle(run, event) {
 }
 
 function paintEvents(run) {
-  const rows = run.events.slice(-visibleEvents).reverse().map(event => {
+  const events = get('handoffs-only').checked ? run.events.filter(event => event.handoff) : run.events;
+  const rows = events.slice(-visibleEvents).reverse().map(event => {
     const item = el('li');
     const meta = el('div', undefined, 'event-meta');
     meta.append(when(event.ts), el('span', eventTitle(run, event), 'event-title'));
@@ -175,13 +184,14 @@ function paintEvents(run) {
   });
   if (!rows.length) rows.push(el('li', 'Chưa có sự kiện.', 'muted'));
   get('event-list').replaceChildren(...rows);
-  get('more-events').hidden = run.events.length <= visibleEvents;
+  get('more-events').hidden = events.length <= visibleEvents;
 }
 
 function chooseRole(id) {
   selectedRole = id;
+  changesTab('role');
   render();
-  if (matchMedia('(max-width: 850px)').matches) get('role-inspector').focus();
+  if (matchMedia('(max-width: 900px)').matches) get('role-inspector').scrollIntoView({ block: 'nearest' });
 }
 
 function paintMap(run) {
@@ -190,17 +200,30 @@ function paintMap(run) {
     if (!groups.has(role.group)) groups.set(role.group, []);
     groups.get(role.group).push(role);
   }
-  const lanes = [...groups].map(([label, roles]) => {
+  const lanes = [...groups].map(([label, roles], index) => {
     const lane = el('section', undefined, 'role-lane');
+    lane.dataset.lane = String(index);
     const list = el('ul');
     for (const role of roles) {
       const row = el('li');
       const button = el('button', undefined, 'role-button');
       button.type = 'button';
-      button.dataset.focusKey = `role-${role.id}`;
+      button.dataset.focusKey = 'role-' + role.id;
+      button.dataset.mapRole = role.id;
+      button.dataset.status = role.status;
       button.setAttribute('aria-pressed', String(role.id === selectedRole));
       const inactive = role.status === 'unassigned' && run.requiredRoles.length > 0 && !run.requiredRoles.includes(role.id);
-      button.append(el('span', role.name), inactive ? el('span', 'Không áp dụng', 'status') : status(role.status));
+      const avatar = el('span', undefined, 'avatar');
+      avatar.setAttribute('aria-hidden', 'true');
+      const identity = el('span', undefined, 'role-identity');
+      identity.append(el('strong', role.name), inactive ? el('span', 'Không áp dụng', 'status') : status(role.status));
+      button.append(avatar, identity);
+      const activity = role.task || role.actor?.id || role.loadedSkills[0] || role.suggestedSkills[0];
+      if (activity) {
+        const hint = el('span', activity, 'role-activity');
+        hint.title = activity;
+        button.append(hint);
+      }
       button.addEventListener('click', () => chooseRole(role.id));
       row.append(button);
       list.append(row);
@@ -209,17 +232,15 @@ function paintMap(run) {
     return lane;
   });
   get('role-map').replaceChildren(...lanes);
-  const handoffs = run.handoffs.slice(-visibleHandoffs).reverse().map(event => {
-    const row = el('li');
-    const route = el('div', undefined, 'handoff-route');
-    route.append(el('span', roleName(run, event.from)), el('span', '→', 'direction'), el('span', roleName(run, event.to)), when(event.ts));
-    row.append(route, el('p', event.handoff));
-    if (event.id === freshHandoff) row.dataset.fresh = 'true';
-    return row;
-  });
-  if (!handoffs.length) handoffs.push(el('li', 'Chưa có bàn giao.', 'muted'));
-  get('handoff-list').replaceChildren(...handoffs);
-  get('more-handoffs').hidden = run.handoffs.length <= visibleHandoffs;
+  const latest = run.handoffs.at(-1);
+  const button = get('latest-handoff');
+  button.hidden = !latest;
+  if (latest) {
+    button.textContent = roleName(run, latest.from) + ' → ' + roleName(run, latest.to);
+    button.title = latest.handoff;
+    button.dataset.fresh = String(latest.id === freshHandoff);
+  }
+  drawHandoffs(run.handoffs, freshHandoff);
 }
 
 function paintDetails(run) {
@@ -253,9 +274,11 @@ function paintDetails(run) {
   else approval.prepend(document.createTextNode('Duyệt · '));
 
   const role = run.roles.find(role => role.id === selectedRole);
-  const inspector = get('role-inspector');
-  inspector.hidden = !role;
-  if (!role) return;
+  if (!role) {
+    get('role-heading').textContent = 'Chi tiết vai trò';
+    get('role-detail').replaceChildren(el('p', 'Chọn một nhân vật trên bản đồ.', 'muted'));
+    return;
+  }
   get('role-heading').textContent = role.name;
   const detail = el('div');
   detail.append(status(role.status));
@@ -279,6 +302,7 @@ function render() {
   get('run-content').hidden = !run;
   paintRuns(run);
   if (!run) {
+    get('hud-summary').replaceChildren();
     const loaded = Boolean(live.snapshot);
     get('empty-title').textContent = loaded ? 'Chưa có phiên làm việc' : 'Đang tải War Room';
     get('empty-message').textContent = loaded ? 'Phiên mới sẽ hiện ở đây khi XSkill ghi sự kiện đầu tiên.' : 'Đang chờ dữ liệu từ máy này.';
@@ -302,14 +326,26 @@ function reportError(text) {
   get('error').hidden = !text;
 }
 
+function demoFrame(index) {
+  const frames = demo.frames;
+  const previous = demo.snapshot?.runs[0]?.handoffs.at(-1)?.id;
+  demo.snapshot = frames[index];
+  const latest = demo.snapshot.runs[0]?.handoffs.at(-1)?.id;
+  freshHandoff = latest !== previous ? latest : undefined;
+  get('demo-progress').textContent = index === frames.length - 1 ? 'Đã chạy hết luồng' : 'Bước ' + (index + 1) + ' / ' + frames.length;
+  render();
+  if (index < frames.length - 1) demoTimer = setTimeout(() => demoFrame(index + 1), 1450);
+}
+
 get('demo-toggle').addEventListener('click', async event => {
   const button = event.currentTarget;
-  if (!showDemo && !demo.snapshot) {
+  if (!showDemo && !demo.frames) {
     button.disabled = true;
     try {
       const response = await fetch('/api/demo');
       if (!response.ok) throw new Error('Không mở được mô phỏng. Anh thử lại sau.');
-      demo.snapshot = await response.json();
+      const data = await response.json();
+      demo.frames = data.frames?.length ? data.frames : [data];
       reportError();
     } catch (error) {
       reportError(error.message);
@@ -319,13 +355,25 @@ get('demo-toggle').addEventListener('click', async event => {
     }
   }
   showDemo = !showDemo;
-  button.textContent = showDemo ? 'Về phiên thật' : 'Xem mô phỏng';
+  clearTimeout(demoTimer);
   resetSelection();
-  render();
+  changesTab('radar');
+  button.textContent = showDemo ? 'Về phiên thật' : 'Chạy mô phỏng';
+  if (showDemo) {
+    demo.snapshot = null;
+    demoFrame(0);
+  } else {
+    render();
+  }
 });
 
 get('more-events').addEventListener('click', () => { visibleEvents += limit; render(); });
-get('more-handoffs').addEventListener('click', () => { visibleHandoffs += limit; render(); });
+get('handoffs-only').addEventListener('change', () => { visibleEvents = limit; render(); });
+get('latest-handoff').addEventListener('click', () => {
+  get('handoffs-only').checked = true;
+  render();
+  changesTab('log', true);
+});
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 tabs.forEach((button, index) => {
   button.addEventListener('click', () => changesTab(button.dataset.tab));

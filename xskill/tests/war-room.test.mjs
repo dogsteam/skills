@@ -107,12 +107,18 @@ test('serves isolated demo, rejects evidence-free PASS and keeps live history', 
     assert.equal(valid.status, 201);
     const before = await get('/api/state');
     assert.equal((await post('/api/event', { repo: 'crm-cto', ticket: 'CTO-001', sha: shaA, gate: 'test', gateStatus: 'pass' })).status, 400);
-    assert.equal((await get('/api/demo')).mission, 'Mô phỏng');
+    const demo = await get('/api/demo');
+    assert.equal(demo.mission, 'Mô phỏng');
+    assert.equal(demo.frames.length, 6);
+    assert.deepEqual(demo.frames.map(frame => frame.runs[0].handoffs.length), [0, 1, 2, 3, 4, 5]);
     assert.equal((await post('/api/reset', {})).status, 404);
     assert.deepEqual(await get('/api/state'), before);
     const asset = await fetch(base + '/war-room.js');
     assert.equal(asset.status, 200);
     assert.match(await asset.text(), /EventSource/);
+    const map = await fetch(base + '/war-room-map.js');
+    assert.equal(map.status, 200);
+    assert.match(await map.text(), /drawHandoffs/);
   } finally {
     proc.kill();
     await stopped;

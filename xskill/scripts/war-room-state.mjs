@@ -13,14 +13,14 @@ const roleGroups = {
     'be-dev': ['Backend', 'bmad-agent-dev', 'self-healing-loop-xskill'],
     'fe-dev': ['Frontend', 'bmad-agent-dev', 'impeccable']
   },
-  'Kiểm chứng': {
+  'Bảo mật và QA': {
     reviewer: ['Rà soát', 'bmad-code-review'],
-    qa: ['QA', 'bmad-qa-generate-e2e-tests'],
-    'git-ci': ['Git / CI', 'gh-fix-ci'],
-    secretary: ['Nghiệm thu', 'anti-hallucination-audit']
+    qa: ['QA / E2E', 'bmad-qa-generate-e2e-tests']
   },
-  'Phát hành': {
-    deploy: ['Phát hành', 'build-deploy-xskill']
+  'Git và phát hành': {
+    'git-ci': ['Git / CI', 'gh-fix-ci'],
+    deploy: ['Phát hành', 'build-deploy-xskill'],
+    secretary: ['Nghiệm thu', 'anti-hallucination-audit']
   }
 };
 
@@ -259,13 +259,33 @@ export function createStore(project, mission) {
 }
 
 export function demoState() {
-  const sample = { repo: 'XSkill', ticket: 'Phiên mẫu', run: 'demo', sha: 'a'.repeat(40) };
-  const events = [
-    { ...sample, mission: 'Rà soát kết quả kiểm thử trước khi bàn giao', requiredRoles: ['po', 'be-dev', 'reviewer', 'qa', 'git-ci'] },
-    { ...sample, role: 'be-dev', status: 'done', actor: 'Agent mẫu', actorKind: 'agent', responsibility: 'owner', task: 'Cập nhật kịch bản kiểm thử' },
-    { ...sample, from: 'be-dev', to: 'qa', handoff: 'Bàn giao bản sửa để chạy kiểm tra trên Windows' },
-    { ...sample, role: 'qa', status: 'working', actor: 'QA mẫu', actorKind: 'agent', responsibility: 'reviewer', task: 'Đang chạy kiểm thử hồi quy' },
-    { ...sample, role: 'git-ci', status: 'blocked', task: 'Chờ máy chạy Windows' }
-  ].map(createEvent);
-  return projectState({ project: 'XSkill', mission: 'Mô phỏng', events });
+  const scope = { repo: 'XSkill', ticket: 'Phiên mẫu', run: 'demo', sha: 'a'.repeat(40) };
+  const steps = [
+    [{ mission: 'Rà soát bản sửa trước khi đưa vào CI', requiredRoles: ['po', 'architect', 'be-dev', 'reviewer', 'qa', 'git-ci'] },
+     { role: 'po', status: 'working', task: 'Chốt tiêu chí nghiệm thu' }],
+    [{ role: 'po', status: 'done', task: 'Đã chốt tiêu chí' },
+     { from: 'po', to: 'architect', handoff: 'Chuyển yêu cầu để rà phạm vi kỹ thuật' },
+     { role: 'architect', status: 'working', task: 'Rà phạm vi thay đổi' }],
+    [{ role: 'architect', status: 'done' },
+     { from: 'architect', to: 'be-dev', handoff: 'Giao bản sửa bộ chạy kiểm thử' },
+     { role: 'be-dev', status: 'working', task: 'Cập nhật kịch bản kiểm thử' }],
+    [{ role: 'be-dev', status: 'done', task: 'Đã có bản sửa mẫu' },
+     { from: 'be-dev', to: 'reviewer', handoff: 'Kiểm tra điều kiện kiểm thử của bản sửa' },
+     { role: 'reviewer', status: 'working' }],
+    [{ role: 'reviewer', status: 'done' },
+     { from: 'reviewer', to: 'qa', handoff: 'Bàn giao để chạy kiểm thử hồi quy' },
+     { role: 'qa', status: 'working', task: 'Chạy kiểm thử hồi quy' }],
+    [{ role: 'qa', status: 'done' },
+     { from: 'qa', to: 'git-ci', handoff: 'Chuyển bản sửa sang máy chạy Windows' },
+     { role: 'git-ci', status: 'blocked', task: 'Chờ máy chạy Windows' }]
+  ];
+  const events = [];
+  const startedAt = Date.now();
+  const frames = steps.map((step, index) => {
+    events.push(...step.map((item, order) => ({
+      ...createEvent({ ...scope, ...item }), ts: new Date(startedAt + index * 1450 + order).toISOString()
+    })));
+    return projectState({ project: 'XSkill', mission: 'Mô phỏng', events });
+  });
+  return { ...frames.at(-1), frames };
 }

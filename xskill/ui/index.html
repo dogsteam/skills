@@ -11,16 +11,17 @@
   <a href="#workspace" class="skip-link">Đến nội dung</a>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">X</span>
-      <div><strong>War Room</strong><span id="project-name" class="muted">XSkill</span></div>
+      <strong class="brand-mark">XSKILL WAR ROOM</strong>
+      <span id="project-name" class="project-name">XSkill</span>
     </div>
     <div class="topbar-actions">
       <span id="connection" class="connection" data-state="waiting" role="status">Đang kết nối</span>
-      <button type="button" class="button" id="demo-toggle">Xem mô phỏng</button>
+      <span id="hud-summary" class="hud-summary"></span>
+      <button type="button" class="button" id="demo-toggle">Chạy mô phỏng</button>
     </div>
   </header>
 
-  <div id="demo-notice" class="demo-notice" hidden>Mô phỏng · Dữ liệu mẫu trong phiên xem này</div>
+  <div id="demo-notice" class="demo-notice" hidden><span>Mô phỏng · Dữ liệu mẫu</span><span id="demo-progress" aria-live="polite"></span></div>
   <p id="error" class="error-banner" role="alert" hidden></p>
 
   <div class="layout">
@@ -38,41 +39,45 @@
           <p id="run-mission"></p>
           <div id="run-meta" class="metadata"></div>
         </div>
-        <div id="blockers" class="blockers" hidden></div>
-
         <div class="work-grid">
-          <div class="work-main">
-            <div class="tabs" role="tablist" aria-label="Chi tiết phiên">
-              <button type="button" id="log-tab" role="tab" aria-controls="log-panel" aria-selected="true" data-tab="log">Nhật ký</button>
-              <button type="button" id="map-tab" role="tab" aria-controls="map-panel" aria-selected="false" tabindex="-1" data-tab="map">Bản đồ bàn giao</button>
+          <section class="arena" aria-label="Bản đồ bàn giao">
+            <canvas id="handoff-canvas" aria-hidden="true"></canvas>
+            <div id="role-map" class="role-map"></div>
+            <div class="arena-footer">
+              <ul class="legend" aria-label="Chú giải trạng thái">
+                <li data-status="working">Đang làm</li>
+                <li data-status="done">Đã xong</li>
+                <li data-status="waiting">Đang chờ</li>
+                <li data-status="blocked">Đang kẹt</li>
+                <li data-status="unassigned">Chưa nhận</li>
+              </ul>
+              <button type="button" id="latest-handoff" class="latest-handoff" hidden></button>
             </div>
-            <section id="log-panel" role="tabpanel" aria-labelledby="log-tab" tabindex="0">
+          </section>
+
+          <aside class="details" aria-label="Kiểm chứng và trách nhiệm">
+            <div class="tabs" role="tablist" aria-label="Chi tiết phiên">
+              <button type="button" id="radar-tab" role="tab" aria-controls="radar-panel" aria-selected="true" data-tab="radar">Radar</button>
+              <button type="button" id="log-tab" role="tab" aria-controls="log-panel" aria-selected="false" tabindex="-1" data-tab="log">Nhật ký</button>
+              <button type="button" id="role-tab" role="tab" aria-controls="role-inspector" aria-selected="false" tabindex="-1" data-tab="role">Vai trò</button>
+            </div>
+            <section id="radar-panel" class="side-panel" role="tabpanel" aria-labelledby="radar-tab" tabindex="0">
+              <div id="blockers" class="blockers" hidden></div>
+              <div><h2>Kiểm chứng</h2><ul id="gates" class="gates"></ul></div>
+              <div class="people">
+                <h2>Trách nhiệm</h2>
+                <dl id="responsibilities"></dl>
+                <p id="role-coverage" class="muted"></p>
+                <div id="approval"></div>
+              </div>
+            </section>
+            <section id="log-panel" class="side-panel" role="tabpanel" aria-labelledby="log-tab" tabindex="0" hidden>
+              <label class="log-filter"><input type="checkbox" id="handoffs-only"> Chỉ hiện bàn giao</label>
               <ul id="event-list" class="events"></ul>
               <button type="button" class="button" id="more-events" hidden>Xem thêm sự kiện</button>
             </section>
-            <section id="map-panel" role="tabpanel" aria-labelledby="map-tab" tabindex="0" hidden>
-              <div id="role-map" class="role-map"></div>
-              <section class="handoff-section" aria-labelledby="handoff-heading">
-                <h2 id="handoff-heading">Đường bàn giao</h2>
-                <ul id="handoff-list" class="handoffs"></ul>
-                <button type="button" class="button" id="more-handoffs" hidden>Xem thêm bàn giao</button>
-              </section>
-            </section>
-          </div>
-
-          <aside class="details" aria-label="Kiểm chứng và trách nhiệm">
-            <section>
-              <h2>Kiểm chứng</h2>
-              <ul id="gates" class="gates"></ul>
-            </section>
-            <section>
-              <h2>Trách nhiệm</h2>
-              <dl id="responsibilities"></dl>
-              <p id="role-coverage" class="muted"></p>
-              <div id="approval"></div>
-            </section>
-            <section id="role-inspector" aria-labelledby="role-heading" tabindex="-1" hidden>
-              <h2 id="role-heading"></h2>
+            <section id="role-inspector" class="side-panel" role="tabpanel" aria-labelledby="role-tab" tabindex="0" hidden>
+              <h2 id="role-heading">Chi tiết vai trò</h2>
               <div id="role-detail"></div>
             </section>
           </aside>

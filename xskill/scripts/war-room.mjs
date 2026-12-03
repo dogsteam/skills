@@ -21,7 +21,8 @@ const uiDirectory = fileURLToPath(new URL('../ui/', import.meta.url));
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/war-room.css', ['war-room.css', 'text/css; charset=utf-8']],
-  ['/war-room.js', ['war-room.js', 'text/javascript; charset=utf-8']]
+  ['/war-room.js', ['war-room.js', 'text/javascript; charset=utf-8']],
+  ['/war-room-map.js', ['war-room-map.js', 'text/javascript; charset=utf-8']]
 ]);
 const store = createStore(project, values.mission);
 const output = path.join(project, 'output');
