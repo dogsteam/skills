@@ -1,6 +1,6 @@
 # ⚡ PROJECT RULE: FACEBOOK-LIKE ZERO-STORE-UPDATE & ZERO-SECRET POLICY
 
-> **Mục tiêu:** Mọi thay đổi tính năng, UI, quy trình và sửa lỗi về sau **chỉ cập nhật Server (`Backend` / `SDUI` / `Signed JS OTA`)**, tuyệt đối không làm phát sinh bản nộp lại App Store / Google Play và không để lộ bí mật khi dịch ngược APK/IPA.
+> **Mục tiêu:** Ưu tiên Backend, SDUI và Signed JS OTA khi tương thích với native runtime. Giữ nghiệp vụ nhạy cảm và bí mật trên server. Khi thay đổi đòi hỏi native binary mới, báo phạm vi build và phát hành để chủ dự án quyết định.
 
 ## 1. CHỐT CHẶN NATIVE SHELL FREEZE (HỎI TRƯỚC KHI CHẠM BINARY)
 
@@ -37,4 +37,4 @@ Sau khi bản **Golden Native Shell** đã phát hành trên Store, áp dụng k
 Trước khi kết luận xong một thay đổi thuộc Backend / OTA / SDUI:
 - Chạy `npm run typecheck` (và `typecheck` của backend nếu có).
 - Chạy kiểm chứng không vi phạm Native Shell & Zero-Secret (`node .agents/scripts/audit-facebook-like.mjs --check-diff` hoặc script audit của skill; riêng trong `.agents/hooks.json` dùng `node ./scripts/audit-facebook-like.mjs --hook-stdin` vì CWD của hook là `.agents/`).
-- Xác nhận rõ trong báo cáo: thay đổi vừa rồi triển khai bằng **(Backend Only / SDUI / JS OTA)** và **KHÔNG cần nộp lại App Store / Google Play**.
+- Xác nhận rõ trong báo cáo: thay đổi vừa rồi triển khai bằng **(Backend Only / SDUI / JS OTA)** và căn cứ xác định bản native hiện có tương thích hay cần phát hành binary mới.

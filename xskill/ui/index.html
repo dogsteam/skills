@@ -28,55 +28,32 @@
 
   <section id="monitor" tabindex="-1" class="monitor" aria-label="Theo dõi dự án">
     <div class="monitor-controls">
-      <fieldset class="monitor-source">
-        <legend>Nguồn hoạt động</legend>
-        <div class="monitor-options">
-          <button type="button" class="button" data-source="codex" aria-pressed="false">Codex</button>
-          <button type="button" class="button" data-source="antigravity" aria-pressed="false">Antigravity</button>
-        </div>
+      <fieldset class="monitor-projects">
+        <legend id="projects-legend">Dự án đang hoạt động (Antigravity)</legend>
+        <div id="monitor-projects" class="project-buttons"></div>
       </fieldset>
-      <label class="monitor-field" for="monitor-project">
-        <span>Dự án</span>
-        <select id="monitor-project" disabled><option value="">Chọn nguồn trước</option></select>
-      </label>
       <label class="monitor-field" for="monitor-session" id="monitor-session-field" hidden>
         <span>Phiên làm việc</span>
         <select id="monitor-session"><option value="">Phiên mới nhất</option></select>
       </label>
+      <details class="source-switcher" id="source-switcher">
+        <summary id="source-summary">Nguồn: Antigravity</summary>
+        <div class="monitor-options">
+          <button type="button" class="button" data-source="antigravity" aria-pressed="true">Antigravity (Mặc định)</button>
+          <button type="button" class="button" data-source="codex" aria-pressed="false">Codex (Cũ)</button>
+        </div>
+      </details>
     </div>
-    <div id="monitor-empty" class="empty monitor-empty"><h1>Chọn nguồn theo dõi</h1><p>Chọn Codex hoặc Antigravity để xem các dự án có phiên trên máy này.</p></div>
-    <div id="monitor-detail" class="monitor-detail" hidden></div>
+    <div id="monitor-empty" class="empty monitor-empty"><h1>Đang tải dự án Antigravity</h1><p>War Room tự động mở dự án hoạt động gần nhất trên Antigravity.</p></div>
   </section>
 
   <p id="session-notice" class="session-notice" role="status" hidden></p>
   <div id="team-layout" class="layout" hidden>
     <section id="map-toolbar" class="map-toolbar" aria-labelledby="map-heading" hidden>
       <div>
-        <h2 id="map-heading">Bản đồ agent</h2>
-        <p id="map-context" class="muted"></p>
-      </div>
-      <div id="map-views" class="monitor-options" role="group" aria-label="Chế độ bản đồ" hidden>
-        <button type="button" class="button" id="map-agents" aria-pressed="true">Agent thực tế</button>
-        <button type="button" class="button" id="map-workflow" aria-pressed="false">Luồng XSkill</button>
+        <h2 id="map-heading">Luồng công việc XSkill</h2>
       </div>
     </section>
-    <section id="source-activity" class="source-activity" aria-labelledby="source-activity-title" hidden>
-      <div class="source-activity-head">
-        <h2 id="source-activity-title">Hoạt động phiên</h2>
-        <span id="source-activity-state" class="status" role="status"></span>
-        <time id="source-activity-time" class="muted"></time>
-      </div>
-      <p id="source-activity-update"></p>
-      <details id="source-recent" class="source-recent" open hidden>
-        <summary>Hoạt động gần nhất trong lượt</summary>
-        <ol id="source-recent-list"></ol>
-      </details>
-    </section>
-    <nav class="runs" aria-labelledby="runs-heading">
-      <h2 id="runs-heading">Nhật ký XSkill</h2>
-      <ul id="run-list"></ul>
-    </nav>
-
     <main id="workspace" tabindex="-1">
       <div id="empty" class="empty"><h1 id="empty-title">Đang tải War Room</h1><p id="empty-message">Đang chờ dữ liệu từ máy này.</p></div>
       <div id="run-content" hidden>
@@ -86,15 +63,6 @@
           <p id="run-mission"></p>
           <div id="run-meta" class="metadata"></div>
         </div>
-        <section id="workflow" class="workflow" aria-labelledby="workflow-heading">
-          <h2 id="workflow-heading">Từ yêu cầu đến nghiệm thu</h2>
-          <ol id="workflow-steps"></ol>
-          <details class="workflow-explanation"><summary id="workflow-current">Chi tiết bước hiện tại</summary>
-          <p id="workflow-owner"></p>
-          <p id="workflow-next" class="muted"></p>
-          <p id="workflow-warning" class="workflow-warning" hidden></p></details>
-        </section>
-        <section id="live-activity" class="live-activity" aria-label="Cập nhật trong nhật ký XSkill"></section>
         <div class="work-grid">
           <section class="arena" aria-label="Bản đồ bàn giao">
             <canvas id="handoff-canvas" aria-hidden="true"></canvas>
@@ -107,8 +75,16 @@
                 <li data-status="blocked">Đang kẹt</li>
                 <li data-status="unassigned">Chưa nhận</li>
               </ul>
-              <button type="button" id="latest-handoff" class="latest-handoff" hidden></button>
+              <div class="arena-toggles">
+                <button type="button" id="focus-toggle" class="chip-toggle" aria-pressed="true">Ẩn bàn trống</button>
+                <button type="button" id="stale-toggle" class="chip-toggle" aria-pressed="false" hidden></button>
+                <button type="button" id="latest-handoff" class="latest-handoff" hidden></button>
+              </div>
             </div>
+            <label id="conversation-field" class="conversation-field" hidden>
+              <span>Hội thoại bàn giao</span>
+              <select id="conversation-select"></select>
+            </label>
           </section>
 
           <aside class="details" aria-label="Kiểm chứng và trách nhiệm">
@@ -116,18 +92,41 @@
             <section id="handoff-detail" class="handoff-detail" aria-label="Nội dung bàn giao" hidden></section>
             <div class="tabs" role="tablist" aria-label="Chi tiết phiên">
               <button type="button" id="radar-tab" role="tab" aria-controls="radar-panel" aria-selected="true" data-tab="radar">Radar</button>
+              <button type="button" id="queue-tab" role="tab" aria-controls="queue-panel" aria-selected="false" tabindex="-1" data-tab="queue">Hàng đợi</button>
               <button type="button" id="log-tab" role="tab" aria-controls="log-panel" aria-selected="false" tabindex="-1" data-tab="log">Nhật ký</button>
               <button type="button" id="role-tab" role="tab" aria-controls="role-inspector" aria-selected="false" tabindex="-1" data-tab="role">Vai trò</button>
             </div>
             <section id="radar-panel" class="side-panel" role="tabpanel" aria-labelledby="radar-tab" tabindex="0">
+              <div id="truth-alerts" class="truth-alerts" hidden></div>
               <div id="blockers" class="blockers" hidden></div>
-              <div><h2>Kiểm chứng</h2><ul id="gates" class="gates"></ul></div>
+              <div id="auto-signals-wrap"><h2>Tín hiệu thực tế (Tự bắt từ Phiên & Git)</h2><ul id="auto-signals" class="gates"></ul></div>
+              <div><h2>Cổng kiểm chứng XSkill</h2><ul id="gates" class="gates"></ul></div>
+              <form id="cto-command-form" class="cto-form">
+                <h2>Chỉ đạo nhanh của CTO</h2>
+                <div class="cto-form-row">
+                  <select id="cto-action" aria-label="Hành động CTO">
+                    <option value="approve">✓ Duyệt nghiệm thu</option>
+                    <option value="changes">↺ Yêu cầu sửa lại</option>
+                    <option value="queue">+ Giao thêm vào hàng đợi</option>
+                  </select>
+                  <input id="cto-ticket" type="text" placeholder="Mã ticket (tuỳ chọn)" aria-label="Mã ticket">
+                </div>
+                <textarea id="cto-note" rows="2" placeholder="Nhập chỉ đạo hoặc lý do sửa (ghi thẳng xuống dự án cho KTS trưởng)..." required></textarea>
+                <div class="cto-form-foot">
+                  <span id="cto-feedback" class="muted"></span>
+                  <button type="submit" class="button">Gửi chỉ đạo</button>
+                </div>
+              </form>
               <div class="people">
                 <h2>Trách nhiệm</h2>
                 <dl id="responsibilities"></dl>
                 <p id="role-coverage" class="muted"></p>
                 <div id="approval"></div>
               </div>
+            </section>
+            <section id="queue-panel" class="side-panel" role="tabpanel" aria-labelledby="queue-tab" tabindex="0" hidden>
+              <div id="cto-inbox-list"></div>
+              <div id="architect-queues"></div>
             </section>
             <section id="log-panel" class="side-panel" role="tabpanel" aria-labelledby="log-tab" tabindex="0" hidden>
               <label class="log-filter"><input type="checkbox" id="handoffs-only"> Chỉ hiện bàn giao</label>
@@ -147,8 +146,36 @@
             </section>
           </aside>
         </div>
+        <section id="workflow" class="workflow" aria-labelledby="workflow-heading">
+          <h2 id="workflow-heading">Từ yêu cầu đến nghiệm thu</h2>
+          <ol id="workflow-steps"></ol>
+          <details class="workflow-explanation"><summary id="workflow-current">Chi tiết bước hiện tại</summary>
+          <p id="workflow-owner"></p>
+          <p id="workflow-next" class="muted"></p>
+          <p id="workflow-warning" class="workflow-warning" hidden></p></details>
+        </section>
+        <section id="live-activity" class="live-activity" aria-label="Cập nhật trong nhật ký XSkill"></section>
       </div>
     </main>
+    <p id="map-context" class="map-context muted"></p>
+    <section id="source-activity" class="source-activity" aria-labelledby="source-activity-title" hidden>
+      <div class="source-activity-head">
+        <h2 id="source-activity-title">Hoạt động phiên</h2>
+        <span id="source-activity-state" class="status" role="status"></span>
+        <time id="source-activity-time" class="muted"></time>
+      </div>
+      <p id="source-activity-update"></p>
+      <details id="source-recent" class="source-recent" open hidden>
+        <summary>Hoạt động gần nhất trong lượt</summary>
+        <ol id="source-recent-list"></ol>
+      </details>
+    </section>
+    <div id="monitor-detail" class="monitor-detail" hidden></div>
+    <nav class="runs" aria-labelledby="runs-heading">
+      <h2 id="runs-heading">Nhật ký XSkill</h2>
+      <ul id="run-list"></ul>
+    </nav>
+
   </div>
 </body>
 </html>

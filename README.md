@@ -1,60 +1,26 @@
-# 🧰 DOGSTEAM SKILLS — HỆ SINH THÁI KỸ NĂNG & XSKILL (CTO TRƯƠNG TỔNG)
+# DogsTeam Skills
 
-> **Kho kỹ năng chuẩn hóa chính thức** tại `https://github.com/dogsteam/skills`.  
-> Chỉ cần trỏ bất kỳ dự án nào tới **`skills/xskill`**, AI sẽ tự động dựng đủ team vai trò, bật giao diện giám sát **War Room UI**, áp dụng kỷ luật Git & chống báo cáo láo từ đầu đến cuối mà **không làm bẩn repo của dự án**.
+Bắt đầu bằng [xSkill](xskill/SKILL.md) để điều phối một đầu việc. Khi dùng BMAD, [KTS trưởng](bmad-architect-dispatch/SKILL.md) tiếp nhận, phân tích, giao ticket hoặc xếp hàng, rồi tổng hợp kết quả. Worker làm phần việc được giao. Nếu thiếu người thực thi, ticket vẫn ở hàng đợi.
 
----
+## Chọn skill theo việc
 
-## ⚡ ÁP DỤNG NHANH CHO MỌI DỰ ÁN (1 CÂU LỆNH)
+| Cần làm | Nguồn hướng dẫn |
+| --- | --- |
+| Xem agent và bàn giao | [War Room](xskill/references/war-room.md) |
+| Nghiệm thu Web/Fullstack | [Hai QA Vitest và Playwright](bmad-architect-dispatch/references/dual-qa.md) |
+| Chuẩn bị công cụ và runner QA | [Môi trường QA](xskill/references/qa-testing-guide.md) |
+| Đối soát bằng chứng, chẩn đoán lỗi, ghi bài học | [Audit](anti-hallucination-audit/SKILL.md), [tự sửa](self-healing-loop-xskill/SKILL.md), [cạm bẫy](pitfall-memory-xskill/SKILL.md) |
+| Đo hiệu năng, báo cáo nhiều dự án | [Benchmark](evals-benchmark-xskill/SKILL.md), [thư ký](executive-secretary-xskill/SKILL.md) |
+| Kiến trúc mobile dùng OTA/SDUI | [Kiến trúc mobile](facebook-like-xskill/SKILL.md) |
+| Chọn kênh build và phát hành | [Điều phối phát hành](build-deploy-xskill/SKILL.md) chuyển đến [Mobile](mobile-store-deploy/SKILL.md) hoặc [Node SEA/VPS](node-sea-pack-and-update/SKILL.md) theo đích. |
 
-### 1. Cài đặt / Cập nhật toàn bộ kho `dogsteam/skills` vào máy (Global)
-```bash
-git clone https://github.com/dogsteam/skills.git /tmp/dogsteam-skills && bash /tmp/dogsteam-skills/install.sh && rm -rf /tmp/dogsteam-skills
-```
+Các thư mục có hậu tố alias dẫn đến skill gốc: `anti-hallucination-audit-xskill`, `facebook-like`, `mobile-store-deploy-xskill`, `node-sea-pack-and-update-xskill`.
 
-### 2. Câu lệnh giao việc cho AI ở bất kỳ dự án nào
-> *"Áp dụng `xskill` cho dự án này."* (hoặc ở máy mới chưa cài sẵn: *"Áp dụng `https://github.com/dogsteam/skills/tree/main/xskill` cho dự án này."*)
+## Cài và dùng
 
----
+Sau khi chọn phiên bản trong repo [dogsteam/skills](https://github.com/dogsteam/skills), chạy [install.sh](install.sh) từ bản checkout để đồng bộ các skill và rules vào Gemini. Script thay các thư mục skill tương ứng với repo. Với Codex, dùng cơ chế cài skill local của host và giữ cấu trúc các skill anh em để liên kết tương đối hoạt động.
 
-## 📂 CẤU TRÚC KHO `skills/` ĐÃ TỔ CHỨC LẠI
-
-### 1. Master Orchestrator (Cổng vào chính)
-| Thư mục | Chức năng |
-| :--- | :--- |
-| **`xskill/`** | **Hệ điều hành Team Code Toàn diện**: tự phân **11 vai trò** (PM, PO, Architect, UI/UX, Backend, Frontend/Mobile, Security/Code Reviewer, QA/E2E, Git/CI, Build/Deploy, Audit/Pitfall), gán skill chuyên biệt cho từng vai, tích hợp chuẩn OpenAI Codex (`gh-address-comments`, `gh-fix-ci`, `security-threat-model`, `playwright`), siết Git & Zero-BS, và tự mở **Gaming War Room UI** (`scripts/war-room.mjs`). |
-
-### 2. Nhóm Kiểm soát Chất lượng & Chống Bệnh AI
-| Thư mục | Chức năng |
-| :--- | :--- |
-| **`anti-hallucination-audit/`** *(alias: `anti-hallucination-audit-xskill`)* | Thẩm định sự thật vật lý (`stat`, `git diff`, `dist/`, PID mới, Exit Code = 0), cấm báo cáo láo. |
-| **`self-healing-loop-xskill/`** | Tự phân tích stacktrace và vá lỗi build/test lặp 3–5 vòng đến khi xanh. |
-| **`evals-benchmark-xskill/`** | Kiểm thử E2E tự động giả lập người dùng cuối, đo latency & pass rate $\ge 98\%$. |
-| **`pitfall-memory-xskill/`** | Bảo tàng cạm bẫy kỹ thuật (`output/pitfalls.json`) chống tái phạm lỗi cũ. |
-| **`executive-secretary-xskill/`** | Thư ký trưởng rà soát tiến độ & đôn đốc dự án định kỳ. |
-
-### 3. Nhóm Kiến trúc, Đóng gói & Phát hành
-| Thư mục | Chức năng |
-| :--- | :--- |
-| **`facebook-like-xskill/`** *(alias: `facebook-like`)* | Kiến trúc Mobile 3 tầng (Server Brain + Signed JS OTA + SDUI), cập nhật không cần resubmit Store. |
-| **`build-deploy-xskill/`** | Điều phối build & phát hành đa nền tảng (EXE, APK, AAB, IPA, VPS, iOS Simulator). |
-| **`mobile-store-deploy/`** *(alias: `mobile-store-deploy-xskill`)* | Quy trình đóng gói & nộp AAB (Google Play Closed Testing) / IPA (TestFlight & App Store Connect). |
-| **`node-sea-pack-and-update/`** *(alias: `node-sea-pack-and-update-xskill`)* | Đóng gói Node SEA Portable EXE (~89MB) & Hot-Deploy VPS qua port 1994. |
-
-### 4. Global Rules
-| Thư mục | Chức năng |
-| :--- | :--- |
-| **`rules/`** | Bộ quy tắc nền (`ANTI_HALLUCINATION_AND_TRUTHFUL_VERIFICATION_RULE.md`, `FACEBOOK_LIKE_ARCHITECTURE_RULE.md`). |
-
----
-
-## 🎮 BẬT NHANH XSKILL WAR ROOM UI
-```bash
-node ~/.gemini/config/skills/xskill/scripts/war-room.mjs --project "$(pwd)" --open
-```
-* Lưu ý cho repo của khách / người khác: `war-room.mjs` tự động ghi `output/xskill-*` vào `.git/info/exclude` cục bộ, không sửa `.gitignore` và không làm bẩn lịch sử Git khi `git push`.
-
----
-
-## 🔒 BẢN QUYỀN & TIÊU CHUẨN
-* Toàn quyền sở hữu thuộc về tổ chức **DogsTeam** (`dogsteam`) — **CTO Trương Tổng**.
+Trong chat dự án, chỉ cần gọi **“Áp dụng xskill cho dự án này”** (hoặc nêu ticket cần giao). Bước đầu tiên của `xskill` sẽ tự động chạy `xskill/scripts/xskill-apply.mjs` để:
+- Đảm bảo mọi dự án đều dùng chung đúng cấu trúc trọn bộ skill trong `~/.gemini/config/skills/` (tự đồng bộ qua `install.sh` nếu thiếu).
+- Giữ sạch Git dự án qua `.git/info/exclude`.
+- Chạy nền (daemon) [War Room](xskill/references/war-room.md) ở cổng chung `http://127.0.0.1:4399` (ngầm định **Antigravity**) và tự bật trình duyệt Web lên để theo dõi luồng công việc, tín hiệu thực tế và hàng đợi theo dự án.

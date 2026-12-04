@@ -1,7 +1,7 @@
 import { drawHandoffs } from './war-room-map.js';
 import { logPage } from './war-room-log.js';
 import { workflowOf } from './war-room-flow.js';
-import { activityStatus, startMonitor } from './war-room-monitor.js';
+import { activityStatus, computeTruthDiagnostics, startMonitor } from './war-room-monitor.js';
 
 const get = id => document.getElementById(id);
 const titles = {
@@ -27,10 +27,11 @@ let currentLogPage;
 let renderedLogKey;
 let demoTimer;
 let freshHandoff;
+let selectedHandoff;
 let monitored;
-let nativeSnapshot;
-let mapMode = 'agents';
 let recentSession;
+let focusMode = true;
+let monitorControl;
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -84,6 +85,7 @@ function resetSelection() {
   renderedLogKey = null;
   get('handoffs-only').checked = false;
   freshHandoff = undefined;
+  selectedHandoff = undefined;
 }
 
 function evidenceLink(evidence) {
@@ -162,11 +164,14 @@ function paintHeader(run, result) {
   outcome.id = 'run-outcome';
   outcome.dataset.status = result.status;
   outcome.title = run.ticket ?? 'Trạng thái công việc';
-  get('hud-summary').replaceChildren(
-    ...(run.nativeTeam ? [] : [outcome]),
-    ...(run.nativeTeam && run.roles.length === 1 ? [] : [el('span', run.nativeTeam ?
-      (run.roles.length - 1) + ' agent phụ' : 'Bàn giao ' + run.handoffs.length)])
-  );
+  const subCount = !showDemo && monitored ? Math.max(0, monitored.members.length - 1) : 0;
+  const hudItems = [];
+  if (!run.nativeTeam) hudItems.push(outcome);
+  if (!showDemo && monitored) {
+    hudItems.push(el('span', subCount ? `KTS + ${subCount} agent phụ` : '1 agent (KTS trưởng)'));
+  }
+  if (run.handoffs.length || !run.nativeTeam) hudItems.push(el('span', 'Bàn giao ' + run.handoffs.length));
+  get('hud-summary').replaceChildren(...hudItems);
   get('run-repo').textContent = run.repo ?? '';
   get('run-title').textContent = run.ticket ?? 'Lịch sử trước cập nhật';
   get('run-mission').textContent = run.mission ?? '';
@@ -251,37 +256,138 @@ function chooseRole(id) {
   if (matchMedia('(max-width: 900px)').matches) get('role-inspector').scrollIntoView({ block: 'nearest' });
 }
 
+function currentHandoff(run) {
+  return run.handoffs.find(event => event.id === selectedHandoff) ?? run.handoffs.at(-1);
+}
+
+const officeRooms = [
+  ['leadership', 'Phòng lãnh đạo', ['cto']],
+  ['architecture', 'Trung tâm kiến trúc', ['architect']],
+  ['operations', 'Phòng DevOps', ['git-ci', 'deploy']],
+  ['development', 'Đội phát triển', ['fe-dev', 'be-dev']],
+  ['quality', 'Phòng QA', ['reviewer', 'qa', 'qa-vitest', 'qa-playwright']],
+  ['planning', 'Kế hoạch và thiết kế', ['pm', 'po', 'ux', 'secretary']]
+];
+
+function isRoleParticipating(run, role, handoffIds) {
+  if (role.id === 'cto' || role.id === 'architect') return true;
+  if (role.live) return true;
+  if (role.status !== 'unassigned') return true;
+  if (run.requiredRoles?.includes(role.id)) return true;
+  if (handoffIds.has(role.id)) return true;
+  return false;
+}
+
 function paintMap(run) {
-  const groups = new Map();
-  for (const role of run.roles) {
-    if (!groups.has(role.group)) groups.set(role.group, []);
-    groups.get(role.group).push(role);
+  const shown = currentHandoff(run);
+  const map = get('role-map');
+  map.classList.add('office-map');
+  const handoffIds = new Set(run.handoffs.flatMap(h => [h.from, h.to]));
+  let hiddenDeskCount = 0;
+  const filterRoles = list => list.filter(role => {
+    const keep = showDemo || !focusMode || isRoleParticipating(run, role, handoffIds);
+    if (!keep) hiddenDeskCount++;
+    return keep;
+  });
+  const assigned = new Set(officeRooms.flatMap(([, , ids]) => ids));
+  const rooms = officeRooms.map(([room, label, ids]) => {
+    const standard = ids.map(id => run.roles.find(role => role.id === id)).filter(Boolean);
+    const runtimeInRoom = run.roles.filter(role => role.live && !assigned.has(role.id) && role.room === room);
+    return [room, label, filterRoles([...standard, ...runtimeInRoom])];
+  }).filter(([, , roles]) => roles.length);
+  const roomIds = new Set(officeRooms.map(([room]) => room));
+  const unassigned = filterRoles(run.roles.filter(role => role.live && !assigned.has(role.id) && !roomIds.has(role.room)));
+  if (unassigned.length) rooms.push(['unassigned', 'Agent chưa gắn vai trò', unassigned]);
+
+  const focusBtn = get('focus-toggle');
+  if (focusBtn) {
+    focusBtn.hidden = showDemo;
+    focusBtn.setAttribute('aria-pressed', String(focusMode));
+    focusBtn.textContent = focusMode
+      ? (hiddenDeskCount ? `Đã ẩn ${hiddenDeskCount} bàn trống` : 'Chỉ hiện vai tham gia')
+      : 'Hiện tất cả bàn';
   }
-  const lanes = [...groups].map(([label, roles], index) => {
+  const staleBtn = get('stale-toggle');
+  if (staleBtn) {
+    const staleCount = run.staleSubagentCount ?? 0;
+    const showingStale = monitorControl?.getIncludeStale?.() ?? false;
+    staleBtn.hidden = showDemo || (!staleCount && !showingStale);
+    staleBtn.setAttribute('aria-pressed', String(showingStale));
+    staleBtn.textContent = showingStale ? 'Ẩn agent phiên cũ' : `+${staleCount} agent phiên cũ`;
+  }
+  const lanes = rooms.map(([room, label, roles], index) => {
     const lane = el('section', undefined, 'role-lane');
     lane.dataset.lane = String(index);
+    if (room) lane.dataset.room = room;
     const list = el('ul');
     for (const role of roles) {
       const row = el('li');
+      row.className = 'office-seat';
+      if (shown?.from === role.id) {
+        const bubble = el('div', undefined, 'speech-bubble');
+        bubble.append(el('strong', `${role.name} → ${roleName(run, shown.to)}`),
+          el('p', shown.handoff));
+        row.append(bubble);
+      } else if (!shown && role.id === 'architect' && role.live && (role.live.update || role.live.operation || role.live.title)) {
+        const [, liveLabel] = activityStatus(role.live);
+        const bubble = el('div', undefined, 'speech-bubble live-bubble');
+        bubble.append(el('strong', `${role.name} · ${role.live.operation || liveLabel}`),
+          el('p', role.live.update || role.live.title));
+        row.append(bubble);
+      }
       const button = el('button', undefined, 'role-button');
       button.type = 'button';
       button.dataset.focusKey = 'role-' + role.id;
       button.dataset.mapRole = role.id;
-      button.dataset.status = role.status;
+      const liveMeta = role.live ? activityStatus(role.live) : null;
+      const isRuntimeOnly = Boolean(role.live && role.id === role.live.id);
+      const effectiveStatus = liveMeta ? (isRuntimeOnly || role.status === 'unassigned' ? liveMeta[0] : role.status) : role.status;
+      button.dataset.status = effectiveStatus;
+      if (liveMeta) button.dataset.liveState = liveMeta[0];
       const update = run.events.filter(event => !event.ignored && event.role === role.id).at(-1);
       if (update) button.dataset.updatedAt = update.ts;
       button.setAttribute('aria-pressed', String(role.id === selectedRole));
-      const inactive = role.status === 'unassigned' && run.requiredRoles.length > 0 && !run.requiredRoles.includes(role.id);
+      const inactive = !role.live && role.status === 'unassigned' && run.requiredRoles.length > 0 && !run.requiredRoles.includes(role.id);
       const avatar = el('span', undefined, 'avatar');
       avatar.setAttribute('aria-hidden', 'true');
+      if (room) avatar.append(el('span', undefined, 'office-face'), el('span', undefined, 'office-desk'));
       const identity = el('span', undefined, 'role-identity');
-      identity.append(el('strong', role.name), inactive ? el('span', 'Không áp dụng', 'status') : status(role.status));
+      const state = role.id === 'cto' ? (run.approval ? 'Đã phản hồi' : run.handoffs.some(event => event.from === 'cto') ? 'Đã giao yêu cầu' : 'Chủ dự án') : null;
+      if (liveMeta) {
+        const badge = el('span', role.live.operation || liveMeta[1], 'status seat-live');
+        badge.dataset.status = liveMeta[0];
+        identity.append(el('strong', role.name), badge);
+      } else {
+        identity.append(el('strong', role.name), state ? el('span', state, 'status')
+          : inactive ? el('span', 'Không áp dụng', 'status') : status(role.status));
+      }
       button.append(avatar, identity);
-      const activity = role.task || (!run.nativeTeam && (role.actor?.id || role.loadedSkills[0] || role.suggestedSkills[0]));
-      if (activity) {
-        const hint = el('span', activity, 'role-activity');
-        hint.title = activity;
-        button.append(hint);
+      if (role.live) {
+        if (!isRuntimeOnly && role.status !== 'unassigned') {
+          const xtag = el('span', 'XSkill: ' + (titles[role.status] ?? role.status), 'seat-xskill-tag');
+          xtag.dataset.status = role.status;
+          button.append(xtag);
+        }
+        if (!isRuntimeOnly && role.live.name !== role.name && role.id !== 'architect') {
+          const agentLabel = role.live.roleHint && role.live.roleHint !== role.live.name
+            ? `${role.live.name} · ${role.live.roleHint}` : role.live.name;
+          button.append(el('small', agentLabel, 'seat-agent'));
+        }
+        const recentTool = role.live.recent?.[0];
+        const recentText = recentTool ? (recentTool.file ? `${recentTool.label} ${recentTool.file}` : recentTool.label) : '';
+        const text = role.live.update || role.task || role.live.title || recentText;
+        if (text) {
+          const liveTask = el('span', text, 'seat-task');
+          liveTask.title = text;
+          button.append(liveTask);
+        }
+      } else {
+        const activity = role.task || role.actor?.id;
+        if (activity) {
+          const hint = el('span', activity, 'role-activity');
+          hint.title = activity;
+          button.append(hint);
+        }
       }
       button.addEventListener('click', () => chooseRole(role.id));
       row.append(button);
@@ -290,15 +396,24 @@ function paintMap(run) {
     lane.append(el('h3', label), list);
     return lane;
   });
-  get('role-map').replaceChildren(...lanes);
-  const latest = run.handoffs.at(-1);
+  map.replaceChildren(...lanes);
+  const picker = get('conversation-select');
+  get('conversation-field').hidden = !run.handoffs.length;
+  const pickerKey = JSON.stringify(run.handoffs.map(event => event.id));
+  if (picker.dataset.key !== pickerKey) {
+    picker.replaceChildren(new Option('Bàn giao mới nhất', ''), ...[...run.handoffs].reverse().map(event =>
+      new Option(`${roleName(run, event.from)} → ${roleName(run, event.to)} · ${(event.handoff ?? '').slice(0, 72)}`, event.id)));
+    picker.dataset.key = pickerKey;
+  }
+  picker.value = selectedHandoff ?? '';
+  const latest = shown;
   const detail = get('handoff-detail');
   detail.hidden = !latest;
   detail.replaceChildren();
   if (latest) {
     const header = el('div', undefined, 'handoff-heading');
     header.append(el('strong', `${roleName(run, latest.from)} → ${roleName(run, latest.to)}`), when(latest.ts));
-    detail.append(el('h2', latest.delegation ? 'Phân công agent' : 'Bàn giao mới nhất'), header, el('p', latest.handoff, 'handoff-message'));
+    detail.append(el('h2', latest.delegation ? 'Phân công agent' : 'Nội dung bàn giao'), header, el('p', latest.handoff, 'handoff-message'));
     if (latest.actor) detail.append(el('p', actorName(latest.actor), 'muted'));
     if (latest.note || latest.evidence) appendEvidence(detail, latest);
   }
@@ -312,7 +427,102 @@ function paintMap(run) {
   drawLiveFlow(run);
 }
 
+function paintTruthAndQueues(run) {
+  const alertsBox = get('truth-alerts');
+  const autoWrap = get('auto-signals-wrap');
+  const autoList = get('auto-signals');
+  const ctoForm = get('cto-command-form');
+  const gatesSection = get('gates').parentElement;
+  const peopleSection = document.querySelector('#radar-panel .people');
+
+  if (showDemo || !monitored) {
+    alertsBox.hidden = true;
+    autoWrap.hidden = true;
+    ctoForm.hidden = true;
+    gatesSection.hidden = false;
+    peopleSection.hidden = false;
+    get('queue-tab').hidden = true;
+    return;
+  }
+
+  autoWrap.hidden = false;
+  ctoForm.hidden = false;
+  gatesSection.hidden = Boolean(run?.nativeTeam);
+  peopleSection.hidden = Boolean(run?.nativeTeam);
+
+  const ticketInput = get('cto-ticket');
+  if (ticketInput && document.activeElement !== ticketInput && !ticketInput.dataset.touched) {
+    ticketInput.value = !run?.nativeTeam && run?.ticket ? run.ticket : '';
+  }
+
+  const { alerts, signals } = computeTruthDiagnostics(monitored, run);
+  alertsBox.hidden = !alerts.length;
+  alertsBox.replaceChildren(...alerts.map(a => {
+    const item = el('p', a.text, 'truth-alert');
+    item.dataset.level = a.level;
+    return item;
+  }));
+
+  autoList.replaceChildren(...signals.map(sig => {
+    const row = el('li');
+    const title = el('div', undefined, 'gate-title');
+    title.append(el('strong', sig.label), status(sig.status));
+    row.append(title, el('p', sig.note));
+    return row;
+  }));
+
+  const queues = monitored.queues ?? [];
+  const inbox = monitored.ctoInbox ?? [];
+  const totalTickets = queues.reduce((sum, q) => sum + q.items.length, 0);
+  const qTab = get('queue-tab');
+  qTab.hidden = false;
+  qTab.textContent = totalTickets ? `Hàng đợi (${totalTickets})` : 'Hàng đợi';
+
+  const inboxBox = get('cto-inbox-list');
+  inboxBox.replaceChildren();
+  if (inbox.length) {
+    const labels = { approve: 'Duyệt', changes: 'Yêu cầu sửa', queue: 'Hàng đợi' };
+    const section = el('div', undefined, 'queue-block');
+    section.append(el('h2', 'Chỉ đạo gần đây từ CTO'));
+    for (const item of inbox.slice(0, 6)) {
+      const card = el('div', undefined, 'queue-card');
+      const head = el('div', undefined, 'queue-card-head');
+      head.append(el('strong', `${labels[item.action] ?? item.action}${item.ticket ? ' · ' + item.ticket : ''}`), when(item.ts));
+      card.append(head, el('p', item.note));
+      section.append(card);
+    }
+    inboxBox.append(section);
+  }
+
+  const queuesBox = get('architect-queues');
+  queuesBox.replaceChildren();
+  if (!queues.length) {
+    queuesBox.append(el('p', 'Dự án này chưa có tệp queue.md của Kiến trúc sư trưởng. Anh có thể gửi việc mới từ ô Chỉ đạo bên tab Radar.', 'muted'));
+  } else {
+    for (const q of queues) {
+      const block = el('div', undefined, 'queue-block');
+      block.append(el('h2', q.title));
+      for (const item of q.items) {
+        const card = el('div', undefined, 'queue-card');
+        const head = el('div', undefined, 'queue-card-head');
+        const stTone = /kẹt|lỗi|fail|block/i.test(item.status) ? 'blocked'
+          : /duyệt|chờ|đang/i.test(item.status) ? 'waiting'
+          : /đạt|xong|pass/i.test(item.status) ? 'done' : 'idle';
+        const badge = el('span', item.status || 'Chờ xử lý', 'status');
+        badge.dataset.status = stTone;
+        head.append(el('strong', item.ticket || 'Ticket'), badge);
+        card.append(head);
+        if (item.assignee) card.append(el('p', 'Phụ trách: ' + item.assignee, 'muted'));
+        if (item.detail) card.append(el('p', item.detail, 'queue-detail'));
+        block.append(card);
+      }
+      queuesBox.append(block);
+    }
+  }
+}
+
 function paintDetails(run) {
+  paintTruthAndQueues(run);
   get('gates').replaceChildren(...Object.entries(gates).map(([key, label]) => {
     const entry = run.gates[key];
     const row = el('li');
@@ -353,13 +563,37 @@ function paintDetails(run) {
   detail.append(status(role.status));
   if (role.actor) detail.append(el('p', actorName(role.actor)));
   if (role.task) detail.append(el('p', role.task));
+  if (role.live) {
+    const live = role.live;
+    const [liveState, liveLabel] = activityStatus(live);
+    const activity = el('div', undefined, 'detail-group');
+    const title = live.roleHint && live.roleHint !== live.name ? `${live.name} · ${live.roleHint}` : live.name;
+    const liveBadge = el('span', live.operation || liveLabel, 'status');
+    liveBadge.dataset.status = liveState;
+    activity.append(el('strong', title), liveBadge);
+    if (live.update || live.title) activity.append(el('p', live.update || live.title));
+    if (live.updatedAt) activity.append(when(live.updatedAt));
+    if (live.recent?.length) {
+      const recentList = el('ol', undefined, 'role-recent-list');
+      for (const item of live.recent) {
+        const row = el('li');
+        row.append(when(item.ts), el('span', item.label));
+        if (item.file) row.append(el('code', item.file));
+        if (item.failed) row.append(status('fail'));
+        recentList.append(row);
+      }
+      activity.append(el('strong', 'Thao tác gần nhất của agent'), recentList);
+    }
+    detail.append(activity);
+  }
   const skills = el('div', undefined, 'detail-group');
   if (!run.nativeTeam) {
     skills.append(el('strong', 'Skill đã nạp được ghi nhận'), el('p', role.loadedSkills.join(', ') || 'Chưa ghi nhận', 'muted'));
     skills.append(el('p', `Gợi ý theo vai trò · ${role.suggestedSkills.join(', ')}`, 'muted'));
   }
   const files = el('div', undefined, 'detail-group');
-  if (role.files.length) files.append(el('strong', 'Tệp liên quan'), ...role.files.map(file => el('code', file)));
+  const relatedFiles = [...new Set([...role.files, ...(role.live?.files ?? [])])];
+  if (relatedFiles.length) files.append(el('strong', 'Tệp liên quan'), ...relatedFiles.map(file => el('code', file)));
   get('role-detail').replaceChildren(detail, skills, files);
 }
 
@@ -367,7 +601,17 @@ function latestRunning(snapshot) {
   const scope = snapshot?.activity?.scope;
   const scoped = scope && snapshot.runs.find(run => run.repo === scope.repo && run.ticket === scope.ticket && run.run === scope.run);
   if (scoped) return scoped;
-  return snapshot?.runs.find(run => run.roles.some(role => role.status === 'working')) ?? snapshot?.runs[0];
+  const runs = snapshot?.runs ?? [];
+  const newestByTicket = new Map();
+  for (const run of runs) {
+    const key = `${run.repo ?? ''}:${run.ticket ?? ''}`;
+    if (!newestByTicket.has(key)) newestByTicket.set(key, run.id);
+  }
+  return runs.find(run => {
+    const key = `${run.repo ?? ''}:${run.ticket ?? ''}`;
+    if (run.ticket && newestByTicket.get(key) !== run.id) return false;
+    return run.roles.some(role => role.status === 'working' && (!role.live || activityStatus(role.live)[0] === 'working'));
+  }) ?? runs[0];
 }
 
 function paintSessionNotice(run) {
@@ -390,30 +634,18 @@ function render() {
   if (run) activeView().selected = run.id;
   get('project-name').textContent = showDemo ? 'Mô phỏng' : monitored?.project.name ?? '';
   get('monitor').hidden = showDemo;
-  get('monitor').dataset.mapMode = mapMode;
   get('skip-to-work').href = showDemo ? '#workspace' : '#monitor';
-  get('team-layout').hidden = !showDemo && !run;
-  get('team-layout').dataset.nativeTeam = String(Boolean(run?.nativeTeam));
-  get('team-layout').dataset.solo = String(Boolean(run?.nativeTeam && run.roles.length === 1));
-  get('map-toolbar').hidden = showDemo || !monitored;
-  get('map-views').hidden = !monitored?.runs.length;
-  get('map-agents').setAttribute('aria-pressed', String(mapMode === 'agents'));
-  get('map-workflow').setAttribute('aria-pressed', String(mapMode === 'workflow'));
-  get('map-heading').textContent = mapMode === 'agents' ? 'Bản đồ agent' : 'Luồng công việc XSkill';
-  get('map-context').textContent = mapMode === 'workflow' ? 'Vai trò và bàn giao đã ghi trong nhật ký XSkill.'
-    : monitored?.members.length > 1 ? `Kiến trúc sư trưởng và ${monitored.members.length - 1} agent phụ`
-    : 'Kiến trúc sư trưởng · Chưa ghi nhận agent phụ trong phiên';
-  get('team-layout').querySelector('.runs').hidden = Boolean(run?.nativeTeam);
+  get('team-layout').hidden = !showDemo && !monitored;
+  get('map-toolbar').hidden = !showDemo && !monitored;
+  get('map-context').textContent = run?.nativeTeam
+    ? 'Phiên đang hiển thị hoạt động từ nguồn. Chưa có bàn giao hoặc kết quả kiểm chứng ghi vào nhật ký XSkill.'
+    : 'Mỗi bàn hiển thị việc trong nhật ký và trạng thái trực tiếp của agent đã gắn với vai đó.';
+  get('team-layout').querySelector('.runs').hidden = !run || Boolean(run.nativeTeam);
   get('team-layout').querySelector('.run-header').hidden = Boolean(run?.nativeTeam);
   get('follow-live').hidden = showDemo || (live.snapshot?.runs.length ?? 0) < 2;
   get('workflow').hidden = Boolean(run?.nativeTeam);
-  get('radar-tab').hidden = Boolean(run?.nativeTeam);
-  if (run?.nativeTeam && selectedTab === 'radar') {
-    if (run.roles.length === 1) {
-      selectedRole = 'architect';
-      changesTab('role');
-    } else changesTab('log');
-  }
+  get('radar-tab').hidden = false;
+  if (showDemo && selectedTab === 'queue') changesTab('radar');
   get('demo-notice').hidden = !showDemo;
   paintSourceActivity();
   get('empty').hidden = Boolean(run);
@@ -423,8 +655,8 @@ function render() {
   if (!run) {
     get('hud-summary').replaceChildren();
     const loaded = Boolean(live.snapshot);
-    get('empty-title').textContent = loaded ? 'Chưa có phiên làm việc' : 'Đang tải War Room';
-    get('empty-message').textContent = loaded ? 'Phiên mới sẽ hiện ở đây khi XSkill ghi sự kiện đầu tiên.' : 'Đang chờ dữ liệu từ máy này.';
+    get('empty-title').textContent = loaded ? 'Chưa có nhật ký XSkill' : 'Đang tải War Room';
+    get('empty-message').textContent = 'Đang chờ dữ liệu từ máy này.';
     return;
   }
   const flow = workflowOf(run);
@@ -494,6 +726,7 @@ function reportError(text) {
 }
 
 function demoFrame(index) {
+  demo.frameIndex = index;
   const frames = demo.frames;
   const previous = demo.snapshot?.runs[0]?.handoffs.at(-1)?.id;
   demo.snapshot = frames[index];
@@ -501,7 +734,7 @@ function demoFrame(index) {
   freshHandoff = latest !== previous ? latest : undefined;
   get('demo-progress').textContent = index === frames.length - 1 ? 'Đã chạy hết luồng' : 'Bước ' + (index + 1) + ' / ' + frames.length;
   render();
-  if (index < frames.length - 1) demoTimer = setTimeout(() => demoFrame(index + 1), 1450);
+  if (index < frames.length - 1) demoTimer = setTimeout(() => demoFrame(index + 1), demo.interval);
 }
 
 get('demo-toggle').addEventListener('click', async event => {
@@ -513,6 +746,7 @@ get('demo-toggle').addEventListener('click', async event => {
       if (!response.ok) throw new Error('Không mở được mô phỏng. Anh thử lại sau.');
       const data = await response.json();
       demo.frames = data.frames?.length ? data.frames : [data];
+      demo.interval = data.interval ?? 3400;
       reportError();
     } catch (error) {
       reportError(error.message);
@@ -544,6 +778,16 @@ get('log-older').addEventListener('click', () => moveLog(currentLogPage.older));
 get('log-newer').addEventListener('click', () => moveLog(currentLogPage.newer));
 get('log-latest').addEventListener('click', () => moveLog(null));
 get('handoffs-only').addEventListener('change', () => moveLog(null));
+get('conversation-select').addEventListener('change', event => {
+  selectedHandoff = event.target.value || undefined;
+  const run = activeRun();
+  freshHandoff = run ? currentHandoff(run)?.id : undefined;
+  if (showDemo) clearTimeout(demoTimer);
+  render();
+  if (showDemo && !selectedHandoff && demo.frameIndex < demo.frames.length - 1) {
+    demoTimer = setTimeout(() => demoFrame(demo.frameIndex + 1), demo.interval);
+  }
+});
 get('latest-handoff').addEventListener('click', () => {
   get('handoffs-only').checked = true;
   logCursor = null;
@@ -566,15 +810,12 @@ tabs.forEach(button => {
 
 function drawLiveFlow(run) {
   const events = [...run.events];
-  if (run.nativeTeam && monitored) {
-    const [root, ...children] = monitored.members;
-    for (const member of [root, ...children]) {
-      if (member.mode === 'processing' || member.mode === 'tool') {
-        events.push({ role: member === root ? 'architect' : member.id, status: 'working', ts: new Date().toISOString() });
-      }
+  for (const role of run.roles) {
+    if (role.live && activityStatus(role.live)[0] === 'working') {
+      events.push({ role: role.id, status: 'working', ts: new Date().toISOString() });
     }
   }
-  drawHandoffs(run.handoffs, freshHandoff, events);
+  drawHandoffs(run.handoffs, freshHandoff, events, currentHandoff(run));
 }
 
 function updateActivityAge() {
@@ -589,8 +830,10 @@ function updateActivityAge() {
   if (age) age.textContent = seconds < 60 ? `Cập nhật ${seconds} giây trước` : `Cập nhật ${Math.floor(seconds / 60)} phút trước`;
   if (age && activity.dataset.status === 'working' && !recent) age.textContent += ' · Chưa nhận tín hiệu tiến trình mới';
   for (const node of document.querySelectorAll('.role-button')) {
-    const fresh = run.nativeTeam || now - Date.parse(node.dataset.updatedAt) < 15000;
-    node.dataset.active = String(node.dataset.status === 'working' && fresh && !document.hidden);
+    const active = node.dataset.liveState
+      ? node.dataset.liveState === 'working'
+      : node.dataset.status === 'working' && now - Date.parse(node.dataset.updatedAt) < 15000;
+    node.dataset.active = String(active && !document.hidden);
   }
   drawLiveFlow(run);
 }
@@ -608,22 +851,59 @@ get('follow-live').addEventListener('click', () => {
   render();
 });
 
-startMonitor({
+monitorControl = startMonitor({
   onConnection(connected) {
     connection(connected ? 'live' : 'offline', connected ? 'War Room kết nối' : 'Mất kết nối · Đang thử lại');
   },
   onUpdate(detail, snapshot) {
-    if (detail?.members[0]?.id !== monitored?.members[0]?.id || !detail?.runs.length) mapMode = 'agents';
     monitored = detail;
-    nativeSnapshot = snapshot;
-    updateMap();
+    updateMap(snapshot);
   }
 });
 
-function updateMap() {
-  const snapshot = mapMode === 'workflow' && monitored
-    ? { project: monitored.project.name, runs: monitored.runs }
-    : nativeSnapshot;
+get('focus-toggle')?.addEventListener('click', () => {
+  focusMode = !focusMode;
+  render();
+});
+
+get('stale-toggle')?.addEventListener('click', () => {
+  if (!monitorControl) return;
+  monitorControl.setIncludeStale(!monitorControl.getIncludeStale());
+});
+
+get('cto-ticket')?.addEventListener('input', event => {
+  event.target.dataset.touched = event.target.value ? '1' : '';
+});
+
+get('cto-command-form')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!monitorControl) return;
+  const { source, projectId } = monitorControl.getSelection();
+  const action = get('cto-action').value;
+  const ticket = get('cto-ticket').value.trim();
+  const noteInput = get('cto-note');
+  const feedback = get('cto-feedback');
+  const note = noteInput.value.trim();
+  if (!note || !projectId) return;
+  feedback.textContent = 'Đang lưu chỉ đạo...';
+  try {
+    const response = await fetch('/api/cto-note', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source, projectId, action, ticket, note })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Không gửi được chỉ đạo');
+    noteInput.value = '';
+    feedback.textContent = 'Đã ghi vào cto-inbox.md của dự án!';
+    await monitorControl.refreshNow();
+    setTimeout(() => { if (feedback.textContent.startsWith('Đã ghi')) feedback.textContent = ''; }, 3500);
+  } catch (error) {
+    feedback.textContent = error.message;
+  }
+});
+
+function updateMap(snapshot) {
   const oldRun = live.snapshot?.runs.find(run => run.id === live.selected);
   const next = followLive ? latestRunning(snapshot) : snapshot?.runs.find(run => run.id === live.selected);
   if (!next || next.id !== oldRun?.id) {
@@ -640,11 +920,3 @@ function updateMap() {
   if (!showDemo) render();
 }
 
-for (const [id, mode] of [['map-agents', 'agents'], ['map-workflow', 'workflow']]) {
-  get(id).addEventListener('click', () => {
-    if (mapMode === mode) return;
-    mapMode = mode;
-    followLive = true;
-    updateMap();
-  });
-}

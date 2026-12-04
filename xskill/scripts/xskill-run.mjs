@@ -15,7 +15,7 @@ const project = path.resolve(values.project ?? process.cwd());
 const role = values.role ?? 'qa';
 const task = values.task ?? 'Chạy kiểm tra';
 const scope = {
-  phase: values.phase ?? (['qa', 'reviewer'].includes(role) ? 'verification' : 'execution'),
+  phase: values.phase ?? (['qa', 'qa-vitest', 'qa-playwright', 'reviewer'].includes(role) ? 'verification' : 'execution'),
   repo: values.repo, ticket: values.ticket, run: values.run, sha: values.sha,
   platform: values.platform, session: values.session
 };

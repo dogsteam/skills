@@ -5,9 +5,10 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { readAntigravityTranscript, readArchitectQueues } from './war-room-antigravity.mjs';
 
 const require = createRequire(import.meta.url);
-const sources = { codex: 'Codex', antigravity: 'Antigravity' };
+const sources = { antigravity: 'Antigravity', codex: 'Codex' };
 const activeWindow = 10 * 60_000;
 const clean = (value, max = 320) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -19,7 +20,7 @@ function iso(value) {
 function readDatabase(file, read) {
   if (!fs.existsSync(file)) return null;
   const { DatabaseSync } = require('node:sqlite');
-  const database = new DatabaseSync(file, { readOnly: true });
+  const database = new DatabaseSync(file, { readOnly: true, timeout: 1500 });
   try {
     database.exec('PRAGMA query_only = ON');
     return read(database);
@@ -43,9 +44,11 @@ function scopePath(directory) {
 
 function codexCatalog(file) {
   return readDatabase(file, db => {
+    const columns = new Set(db.prepare('PRAGMA table_info(threads)').all().map(col => col.name));
+    const agentPathSql = columns.has('agent_path') ? 't.agent_path AS agentPath,' : 'NULL AS agentPath,';
     const threads = db.prepare(`
       SELECT t.id, t.cwd, t.name, t.title, t.updated_at_ms AS updated, t.rollout_path AS rollout,
-             t.agent_nickname AS agent, t.agent_role AS role, t.source AS origin,
+             t.agent_nickname AS agent, t.agent_role AS role, ${agentPathSql} t.source AS origin,
              COALESCE((SELECT r.path FROM project_roots r WHERE r.project_id = p.id
                AND (t.cwd = r.path OR substr(t.cwd,1,length(r.path)+1) = r.path || '/')
                ORDER BY length(r.path) DESC LIMIT 1), t.cwd) AS root,
@@ -64,11 +67,15 @@ function codexCatalog(file) {
         if (subagent && !subagent.thread_spawn && !nativeParents.has(t.id)) return [];
         spawn = subagent?.thread_spawn;
       } catch { /* Built-in sources use plain names. */ }
+      const pathSlug = typeof t.agentPath === 'string'
+        ? t.agentPath.split('/').filter(Boolean).filter(part => part !== 'root').at(-1)
+        : '';
       return [{
         id: t.id, directories: [t.root], cwd: t.cwd, project: t.project,
         title: clean(t.name || t.title), updatedAt: iso(t.updated), rollout: t.rollout,
         parent: nativeParents.get(t.id) || spawn?.parent_thread_id,
-        agent: clean(t.agent || spawn?.agent_nickname || t.role || spawn?.agent_role)
+        agent: clean(t.agent || spawn?.agent_nickname || pathSlug || t.role || spawn?.agent_role),
+        roleHint: clean(pathSlug || t.role || spawn?.agent_role, 80)
       }];
     });
   });
@@ -144,12 +151,17 @@ function codexDetails(db, session) {
       AND item_type IN ('fileChange','commandExecution','mcpToolCall','userMessage','reasoning','sleep','webSearch','agentMessage')
     ORDER BY rollout_ordinal DESC LIMIT 30
   `).all(session.id, turn.turn_id);
-  const commentary = db.prepare(`
+  const latestMessage = db.prepare(`
     SELECT substr(json_extract(item_json, '$.text'), 1, 700) AS text, created_at_ms AS created
     FROM thread_items WHERE thread_id = ? AND turn_id = ? AND item_type = 'agentMessage'
-      AND json_extract(item_json,'$.phase') = 'commentary'
+      AND length(trim(COALESCE(json_extract(item_json, '$.text'), ''))) > 0
     ORDER BY rollout_ordinal DESC LIMIT 1
-  `).get(session.id, turn.turn_id);
+  `).get(session.id, turn.turn_id) ?? db.prepare(`
+    SELECT substr(json_extract(item_json, '$.text'), 1, 700) AS text, created_at_ms AS created
+    FROM thread_items WHERE thread_id = ? AND item_type = 'agentMessage'
+      AND length(trim(COALESCE(json_extract(item_json, '$.text'), ''))) > 0
+    ORDER BY rollout_ordinal DESC LIMIT 1
+  `).get(session.id);
   const recent = db.prepare(`
     SELECT item_type AS kind, completed_at_ms AS completed,
       CASE WHEN item_type IN ('commandExecution','fileChange','mcpToolCall')
@@ -200,18 +212,66 @@ function codexDetails(db, session) {
     ? rolloutTool.get(pending?.name) || tool[recordedTool?.kind] || 'Đang dùng công cụ'
     : null;
   return {
-    mode, updatedAt, files, operation, recent,
-    update: clean(commentary?.text, 700), updateAt: iso(commentary?.created)
+    mode, turnStatus: turn.status, updatedAt, files, operation, recent,
+    update: clean(latestMessage?.text, 700), updateAt: iso(latestMessage?.created)
   };
 }
 
-function antigravityDetails(session) {
+function antigravityDetails(geminiHome, session, spawnInfo) {
+  const tr = readAntigravityTranscript(geminiHome, session.id);
   const busy = !session.killed && (
     session.busy || session.status === 'CASCADE_RUN_STATUS_RUNNING' || session.status === 'CASCADE_RUN_STATUS_PENDING'
   );
-  const mode = busy ? (Date.now() - Date.parse(session.updatedAt) <= activeWindow ? 'processing' : 'waiting')
-    : session.status === 'CASCADE_RUN_STATUS_IDLE' || session.killed ? 'idle' : 'unknown';
-  return { mode, files: [] };
+  const lastSignal = tr?.lastStepAt && (!session.updatedAt || tr.lastStepAt > session.updatedAt)
+    ? tr.lastStepAt : session.updatedAt;
+  const signalAge = Date.now() - Date.parse(lastSignal);
+  let mode = session.status === 'CASCADE_RUN_STATUS_IDLE' || session.killed ? 'idle' : 'unknown';
+  let turnStatus;
+  let operation = null;
+
+  if (!session.killed && tr?.hasRunningBgTask && signalAge <= 30 * 60_000) {
+    mode = 'tool';
+    turnStatus = 'inProgress';
+    operation = 'Đang chạy tác vụ nền';
+  } else if (busy) {
+    if (signalAge > activeWindow) {
+      mode = 'waiting';
+      turnStatus = 'inProgress';
+    } else if (tr?.pendingTool) {
+      mode = 'tool';
+      turnStatus = 'inProgress';
+      operation = tr.pendingTool;
+    } else {
+      mode = 'processing';
+      turnStatus = 'inProgress';
+    }
+  } else if (tr?.quotaExhausted) {
+    mode = 'idle';
+    turnStatus = 'failed';
+    operation = 'Hết quota / Dừng lỗi';
+  } else if (tr?.update || tr?.recent?.length) {
+    mode = 'idle';
+    turnStatus = 'completed';
+  }
+
+  return {
+    mode,
+    turnStatus,
+    updatedAt: lastSignal,
+    operation,
+    currentTopic: tr?.currentTopic || '',
+    roleTitle: spawnInfo?.role || '',
+    brief: spawnInfo?.brief || tr?.initialBrief || '',
+    update: tr?.update || '',
+    updateAt: tr?.updateAt || null,
+    files: tr?.files ?? [],
+    recent: tr?.recent ?? [],
+    lastEditAt: tr?.lastEditAt || null,
+    lastTestPassAt: tr?.lastTestPassAt || null,
+    lastTestFailAt: tr?.lastTestFailAt || null,
+    quotaExhausted: Boolean(tr?.quotaExhausted),
+    hasRunningBgTask: Boolean(tr?.hasRunningBgTask)
+  };
 }
 
 function createAntigravityWorkspaceResolver() {
@@ -241,10 +301,13 @@ function createAntigravityWorkspaceResolver() {
     }
   }
 
-  return (sessions, journalProject) => {
+  return (sessions, extraWorkspaces = []) => {
     if (!sessions?.some(session => !session.parent && !session.directories.length)) return sessions;
     const workspaces = new Set(sessions.flatMap(session => session.directories.map(scopePath)).filter(Boolean));
-    if (journalProject) workspaces.add(journalProject);
+    for (const dir of extraWorkspaces) {
+      const scoped = scopePath(dir);
+      if (scoped) workspaces.add(scoped);
+    }
     const matches = new Map();
     for (const directory of workspaces) {
       for (const session of journalSessions(directory)) {
@@ -286,19 +349,30 @@ export function createSourceMonitor({ codex, antigravity, journalProject } = {})
   const history = path.join(codexHome, 'thread_history_1.sqlite');
   const agFiles = ['antigravity', 'antigravity-cli'].map(name => path.join(geminiHome, name, 'conversation_summaries.db'));
   const resolveAntigravityWorkspaces = createAntigravityWorkspaceResolver();
-  const journalRoot = scopePath(journalProject);
+  const journalRoots = new Set(journalProject ? [scopePath(journalProject)].filter(Boolean) : []);
   let catalog = {};
   let nextRefresh = 0;
   const changes = new Map();
 
+  function addJournalProject(directory) {
+    const scoped = scopePath(directory);
+    if (scoped) {
+      journalRoots.add(scoped);
+      nextRefresh = 0;
+    }
+  }
+
   function refresh() {
     if (Date.now() < nextRefresh) return;
     nextRefresh = Date.now() + 3000;
-    const adapters = {
-      codex: () => codexCatalog(codexFile),
-      antigravity: () => resolveAntigravityWorkspaces(antigravityCatalog(agFiles), journalRoot)
-    };
-    for (const [source, read] of Object.entries(adapters)) {
+    const extraWorkspaces = [...journalRoots];
+    for (const [source, read] of [
+      ['codex', () => codexCatalog(codexFile)],
+      ['antigravity', () => {
+        for (const proj of catalog.codex?.projects?.values() ?? []) extraWorkspaces.push(proj.directory);
+        return resolveAntigravityWorkspaces(antigravityCatalog(agFiles), extraWorkspaces);
+      }]
+    ]) {
       try {
         const sessions = read();
         const projects = new Map();
@@ -318,7 +392,9 @@ export function createSourceMonitor({ codex, antigravity, journalProject } = {})
         catalog[source] = { projects, children, available: Boolean(sessions) };
       } catch (error) {
         console.error('War Room', sources[source] + ':', error.message);
-        catalog[source] = { projects: new Map(), children: new Map(), available: false };
+        if (!catalog[source]?.available) {
+          catalog[source] = { projects: new Map(), children: new Map(), available: false };
+        }
       }
     }
   }
@@ -351,13 +427,33 @@ export function createSourceMonitor({ codex, antigravity, journalProject } = {})
         queue.push(child);
       }
     }
+    const spawnedMap = new Map();
     const read = database => {
       for (const session of queue) {
-        const detail = source === 'codex' ? codexDetails(database, session) : antigravityDetails(session);
-        members.push({
-          id: session.id, title: session.title, name: session === root ? 'Kiến trúc sư trưởng' : session.agent || 'Agent phụ',
-          parent: session.parent ?? null, updatedAt: session.updatedAt, ...detail
-        });
+        if (source === 'codex') {
+          const detail = codexDetails(database, session);
+          members.push({
+            id: session.id, title: session.title, name: session === root ? 'Kiến trúc sư trưởng' : session.agent || 'Agent phụ',
+            roleHint: session === root ? 'architect' : (session.roleHint || null),
+            parent: session.parent ?? null, updatedAt: session.updatedAt, ...detail
+          });
+        } else {
+          const tr = readAntigravityTranscript(geminiHome, session.id);
+          if (tr?.spawnedRoles) {
+            for (const [cid, info] of tr.spawnedRoles) spawnedMap.set(cid, info);
+          }
+          const spawnInfo = spawnedMap.get(session.id);
+          const detail = antigravityDetails(geminiHome, session, spawnInfo);
+          members.push({
+            id: session.id,
+            title: detail.currentTopic || spawnInfo?.role || session.title,
+            sessionTitle: session.title,
+            name: session === root ? 'Kiến trúc sư trưởng' : session.agent || spawnInfo?.role || 'Agent phụ',
+            roleHint: session === root ? 'architect' : (session.roleHint || spawnInfo?.role || null),
+            parent: session.parent ?? null,
+            ...detail
+          });
+        }
       }
     };
     if (source === 'codex') {
@@ -372,9 +468,11 @@ export function createSourceMonitor({ codex, antigravity, journalProject } = {})
     return {
       project: { id: project.id, name: project.name, directory: project.directory },
       sessions: sessions.map(({ id, title, updatedAt }) => ({ id, title, updatedAt })),
-      members, workingTree: changes.get(directory).files
+      members,
+      workingTree: changes.get(directory).files,
+      queues: readArchitectQueues(directory)
     };
   }
 
-  return { list, inspect };
+  return { list, inspect, addJournalProject };
 }

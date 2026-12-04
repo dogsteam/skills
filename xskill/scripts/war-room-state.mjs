@@ -3,10 +3,13 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const roleGroups = {
+  'Phòng lãnh đạo': {
+    cto: ['CTO']
+  },
   'Kế hoạch và thiết kế': {
     pm: ['PM', 'bmad-agent-pm'],
     po: ['PO', 'bmad-agent-po'],
-    architect: ['Kiến trúc', 'bmad-agent-architect'],
+    architect: ['KTS trưởng', 'bmad-agent-architect'],
     ux: ['Thiết kế UX', 'bmad-agent-ux-designer']
   },
   'Thực hiện': {
@@ -15,7 +18,9 @@ const roleGroups = {
   },
   'Bảo mật và QA': {
     reviewer: ['Rà soát', 'bmad-code-review'],
-    qa: ['QA / E2E', 'bmad-qa-generate-e2e-tests']
+    qa: ['QA / E2E', 'bmad-qa-generate-e2e-tests'],
+    'qa-vitest': ['QA Vitest', 'vitest'],
+    'qa-playwright': ['QA Playwright', 'bmad-qa-generate-e2e-tests']
   },
   'Git và phát hành': {
     'git-ci': ['Git / CI', 'gh-fix-ci'],
@@ -113,6 +118,9 @@ export function createEvent(input) {
     event.from = choice(from, roleIds, 'Bên giao');
     event.to = choice(to, roleIds, 'Bên nhận');
     event.handoff = valueOf(handoff, 'Nội dung bàn giao', { required: true });
+    if (event.from === 'cto' && (event.to !== 'architect' || event.actor?.kind !== 'human')) {
+      throw new Error('Lệnh CTO cần người gửi thật và người nhận là architect');
+    }
   }
   if (gate !== undefined || gateStatus !== undefined || approval !== undefined) {
     if (!event.repo || !event.ticket || !event.sha) throw new Error('Kiểm chứng và phê duyệt cần repo, ticket và SHA');
@@ -283,31 +291,41 @@ export function createStore(project, mission) {
 export function demoState() {
   const scope = { repo: 'XSkill', ticket: 'Phiên mẫu', run: 'demo', sha: 'a'.repeat(40) };
   const steps = [
-    [{ mission: 'Rà soát bản sửa trước khi đưa vào CI', requiredRoles: ['po', 'architect', 'be-dev', 'reviewer', 'qa', 'git-ci'] },
-     { role: 'po', status: 'working', task: 'Chốt tiêu chí nghiệm thu' }],
-    [{ role: 'po', status: 'done', task: 'Đã chốt tiêu chí' },
-     { from: 'po', to: 'architect', handoff: 'Chuyển yêu cầu để rà phạm vi kỹ thuật' },
-     { role: 'architect', status: 'working', task: 'Rà phạm vi thay đổi' }],
-    [{ role: 'architect', status: 'done' },
-     { from: 'architect', to: 'be-dev', handoff: 'Giao bản sửa bộ chạy kiểm thử' },
-     { role: 'be-dev', status: 'working', task: 'Cập nhật kịch bản kiểm thử' }],
-    [{ role: 'be-dev', status: 'done', task: 'Đã có bản sửa mẫu' },
-     { from: 'be-dev', to: 'reviewer', handoff: 'Kiểm tra điều kiện kiểm thử của bản sửa' },
-     { role: 'reviewer', status: 'working' }],
-    [{ role: 'reviewer', status: 'done' },
-     { from: 'reviewer', to: 'qa', handoff: 'Bàn giao để chạy kiểm thử hồi quy' },
-     { role: 'qa', status: 'working', task: 'Chạy kiểm thử hồi quy' }],
-    [{ role: 'qa', status: 'done' },
-     { from: 'qa', to: 'git-ci', handoff: 'Chuyển bản sửa sang máy chạy Windows' },
-     { role: 'git-ci', status: 'blocked', task: 'Chờ máy chạy Windows' }]
+    [{ mission: 'Sửa lỗi bộ lọc khách hàng', requiredRoles: ['architect', 'be-dev', 'qa-vitest', 'qa-playwright'] },
+     { phase: 'intake', role: 'architect', status: 'working', from: 'cto', to: 'architect',
+       actor: 'CTO', actorKind: 'human', handoff: 'Anh cần sửa lỗi bộ lọc khách hàng. Em phân tích và điều phối đội giúp anh.' }],
+    [{ phase: 'intake', role: 'architect', status: 'done' },
+     { phase: 'analysis', role: 'architect', status: 'done', task: 'Đã xác định lỗi khi lọc theo khoảng ngày' }],
+    [{ phase: 'assignment', from: 'architect', to: 'be-dev',
+       handoff: 'Dev sửa lỗi bộ lọc ngày, rồi giao bản sửa cho hai QA kiểm tra. Nếu còn lỗi, sửa và gửi lại đến khi cả hai xác nhận đạt.' },
+     { phase: 'execution', role: 'be-dev', status: 'working', task: 'Sửa điều kiện lọc khoảng ngày' }],
+    [{ role: 'be-dev', status: 'done' },
+     { from: 'be-dev', to: 'qa-vitest', handoff: 'Nhờ QA Vitest kiểm tra logic lọc và các mốc ngày biên.' },
+     { role: 'qa-vitest', status: 'working', task: 'Kiểm thử logic bộ lọc' }],
+    [{ role: 'qa-vitest', status: 'done' },
+     { from: 'be-dev', to: 'qa-playwright', handoff: 'Nhờ QA Playwright kiểm tra thao tác lọc trên giao diện và phản hồi API.' },
+     { role: 'qa-playwright', status: 'working', task: 'Kiểm tra UI và API' }],
+    [{ role: 'qa-playwright', status: 'blocked', task: 'API vẫn bỏ sót ngày kết thúc' },
+     { from: 'qa-playwright', to: 'be-dev', handoff: 'Vẫn thiếu khách hàng ở ngày kết thúc. Dev kiểm tra API rồi gửi bản sửa lại cho cả hai QA nhé.' }],
+    [{ role: 'be-dev', status: 'done', task: 'Sửa khoảng ngày bao gồm ngày kết thúc' },
+     { from: 'be-dev', to: 'qa-vitest', handoff: 'Đã sửa cách tính mốc ngày. Nhờ QA Vitest chạy lại bộ kiểm thử.' },
+     { role: 'qa-vitest', status: 'working' }],
+    [{ role: 'qa-vitest', status: 'done' },
+     { from: 'be-dev', to: 'qa-playwright', handoff: 'Cùng bản sửa đó, nhờ QA Playwright kiểm lại giao diện và API.' },
+     { role: 'qa-playwright', status: 'working' }],
+    [{ role: 'qa-playwright', status: 'done' },
+     { from: 'qa-playwright', to: 'architect', handoff: 'Vitest và Playwright đã đạt trên cùng bản sửa. KTS tổng hợp để anh nghiệm thu.' }],
+    [{ phase: 'summary', role: 'architect', status: 'done',
+       from: 'architect', to: 'cto', handoff: 'Em gửi kết quả. Hai QA đã kiểm lại cùng bản sửa và xác nhận hết lỗi trong phạm vi ticket.' }]
   ];
+  const interval = 3400;
   const events = [];
   const startedAt = Date.now();
   const frames = steps.map((step, index) => {
     events.push(...step.map((item, order) => ({
-      ...createEvent({ ...scope, ...item }), ts: new Date(startedAt + index * 1450 + order).toISOString()
+      ...createEvent({ ...scope, ...item }), ts: new Date(startedAt + index * interval + order).toISOString()
     })));
     return projectState({ project: 'XSkill', mission: 'Mô phỏng', events });
   });
-  return { ...frames.at(-1), frames };
+  return { ...frames.at(-1), frames, interval };
 }

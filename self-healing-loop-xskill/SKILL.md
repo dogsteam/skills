@@ -1,39 +1,11 @@
 ---
 name: self-healing-loop-xskill
-description: Vòng lặp Tự Chẩn đoán & Tự Chữa lành Khép kín (Độc quyền Trương Tổng): Khi build hoặc test gặp lỗi (Gradle, Node SEA, Port conflict, Syntax, Dependency), Agent tự động phân tích stacktrace, tự tạo bản vá patch, tự tái kiểm thử lặp 3-5 vòng cho đến khi thành công mà không làm phiền CTO.
+description: Chẩn đoán và sửa lỗi kỹ thuật có bằng chứng trong phần việc được giao. Dùng cho lỗi build, lint, typecheck, kiểm thử hoặc môi trường có thể tái hiện.
 ---
 
-# 🔄 SELF-HEALING-LOOP-XSKILL — VÒNG LẶP TỰ CHỮA LÀNH KHÉP KÍN
+# Vòng tự sửa của worker
 
-> **Triết lý vận hành tự chủ cao cấp:**  
-> *"Lỗi sinh ra ở đâu, triệt tiêu ở đó. Không mang lỗi dang dở lên làm phiền Trương Tổng trừ khi gặp bế tắc bất khả kháng."*
-
----
-
-## 1. QUY TRÌNH 4 BƯỚC TỰ PHỤC HỒI (SELF-HEALING PIPELINE)
-
-```mermaid
-flowchart LR
-    A["Phát hiện Lỗi<br/>(Exit Code != 0 / Crash)"] --> B["Bóc tách Stacktrace<br/>(Log parser)"]
-    B --> C["Tự lập Bản vá<br/>(Patch generation)"]
-    C --> D["Biên dịch & Tái kiểm thử<br/>(Re-test Loop)"]
-    D -->|Pass| E["Thành công & Ghi nhận Bài học"]
-    D -->|Fail < 3 lần| B
-    D -->|Fail >= 3 lần| F["Báo cáo Trương Tổng xin quyết sách"]
-```
-
-### Bước 1: Bắt trọn vẹn Stacktrace & Mã Lỗi
-* Không suy đoán chung chung. Lấy trực tiếp `stderr` và file log cụ thể (ví dụ `output/remotecode_err.log`, Gradle error log, compiler error).
-
-### Bước 2: Phân loại nguyên nhân gốc (Root Cause Classification)
-* **Xung đột môi trường / Cổng mạng (Port conflict / Process lock):** Tự động truy tìm PID qua `lsof -i :PORT` và giải phóng an toàn.
-* **Lỗi phụ thuộc (Missing package / Typo module):** Tự động cài đặt hoặc điều chỉnh import path `.js` / `.ts`.
-* **Lỗi TypeScript compilation:** Đọc dòng chính xác, sửa kiểu dữ liệu hoặc thêm type guard.
-* **Lỗi kết nối CSDL / Mạng:** Tự động kích hoạt chế độ Fallback bền vững (ví dụ SQLite cục bộ khi Postgres chưa online).
-
-### Bước 3: Áp dụng Bản vá & Tái thực thi (Tối đa 3 vòng lặp)
-* Sau khi chỉnh sửa, chạy lại ngay lệnh kiểm thử (`npm run typecheck`, `npm test`, hoặc lệnh build).
-* Mỗi vòng lặp ghi nhận: `[Attempt 1/3: Failed -> Patched -> Attempt 2/3: Passed]`.
-
-### Bước 4: Chuyển giao tri thức vào Bảo tàng Cạm bẫy
-* Khi chữa lành thành công, lập tức gửi tóm tắt nguyên nhân và cách khắc phục sang `pitfall-memory-xskill` để ghi nhớ vĩnh viễn.
+1. Lưu lệnh, mã thoát, lỗi đầu tiên có ý nghĩa, môi trường và bản sửa. Tái hiện bằng lệnh nhỏ nhất còn thể hiện lỗi.
+2. Phân loại lỗi thuộc mã, bài test, dependency hay môi trường. Với ví dụ như xung đột cổng hoặc DB không kết nối, xác nhận tiến trình và cấu hình thực tế trước khi sửa. Nếu cần thay runtime, CSDL hoặc dịch vụ dùng chung, báo KTS để xác định phạm vi.
+3. Sửa một giả thuyết có căn cứ rồi chạy lại lệnh đã lỗi. Sau tối đa **3 lượt với cùng cách xử lý**, đánh giá lại nguyên nhân hoặc giao về KTS nếu đang kẹt. Ghi thay đổi, kết quả và bước tiếp theo.
+4. Khi sửa xong, trả lại bản sửa và lệnh tái kiểm cho người nhận. Với Web/Fullstack, [hai QA và Dev tiếp tục vòng nghiệm thu](../bmad-architect-dispatch/references/dual-qa.md) qua các bản sửa cho tới khi đạt. Nếu có bài học tái sử dụng, ghi vào [kho cạm bẫy](../pitfall-memory-xskill/SKILL.md).

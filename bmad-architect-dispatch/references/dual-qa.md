@@ -20,6 +20,6 @@ Giao hai QA cho hai người hoặc agent thực tế khác nhau và tách khỏ
 
 ## Điều kiện đóng
 
-Chỉ ghi `done` khi cả hai QA báo đạt trên cùng bản sửa, toàn bộ bài bắt buộc đã chạy và mọi lỗi trong phạm vi nghiệm thu đã được xác nhận sửa. Bài bị bỏ qua, runner không truy cập được, kết quả thiếu bằng chứng và lỗi chập chờn chưa giải thích được đều để mở. Không gỡ bài, nới assertion, đổi ngưỡng hay dùng kết quả retry để che lỗi. Nếu vướng điều kiện bên ngoài, ghi `kẹt`, nêu việc cần gỡ và tiếp tục khi điều kiện được đáp ứng.
+Chỉ ghi `done` khi cả hai QA báo đạt trên cùng bản sửa, toàn bộ bài bắt buộc đã chạy và mọi lỗi trong phạm vi nghiệm thu đã được xác nhận sửa. Các bài kiểm tra backend thuộc tiêu chí của dự án cũng phải đạt. Bài bị bỏ qua, runner không truy cập được, kết quả thiếu bằng chứng và lỗi chập chờn chưa giải thích được đều để mở. Không gỡ bài, nới assertion, đổi ngưỡng hay dùng kết quả retry để che lỗi. Nếu vướng điều kiện bên ngoài, ghi `kẹt`, nêu việc cần gỡ và tiếp tục khi điều kiện được đáp ứng.
 
-Khi dùng War Room, dùng đúng ticket và phiên nguồn. Nếu nhật ký chỉ có một role `qa`, lưu hai kết quả bằng hai mã lượt riêng cho mỗi bản sửa, ví dụ `<short-sha>-vitest` và `<short-sha>-playwright`. Ghi danh tính thật của từng QA bằng `xskill-emit.mjs --actor` và dẫn về báo cáo của lượt đó. Bản tổng hợp dẫn cả hai báo cáo. Không để một kết quả đơn lẻ đại diện cho cả hai.
+Khi dùng War Room, ghi hai vai `qa-vitest` và `qa-playwright` trên cùng ticket, bản sửa và phiên nguồn. Nếu dùng bản cũ chỉ có vai `qa`, tách hai mã lượt cho mỗi bản sửa, ví dụ `<short-sha>-vitest` và `<short-sha>-playwright`. Ghi danh tính thật của từng QA bằng `xskill-emit.mjs --actor` và dẫn về báo cáo của lượt đó. Bản tổng hợp dẫn cả hai báo cáo.

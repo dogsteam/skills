@@ -3,6 +3,7 @@ const canvas = document.getElementById('handoff-canvas');
 const context = canvas.getContext('2d');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let edges = [];
+let selected;
 let recent;
 let started = 0;
 let drawRequest;
@@ -77,10 +78,11 @@ function draw(now) {
     const executing = target?.status === 'working' && Date.now() - Date.parse(target.ts) < 15000;
     const active = executing || (edge.id === recent && progress < 1);
     flowing ||= executing;
-    const color = executing ? '#58d9f3' : active ? '#c7a3ff' : 'rgba(167, 141, 222, .48)';
+    const chosen = edge.id === selected;
+    const color = chosen ? '#facc71' : executing ? '#58d9f3' : active ? '#c7a3ff' : 'rgba(167, 141, 222, .34)';
     context.strokeStyle = color;
-    context.lineWidth = active ? 2 : 1.5;
-    context.setLineDash(active ? [] : [5, 6]);
+    context.lineWidth = chosen ? 3 : active ? 2 : 1.5;
+    context.setLineDash(chosen || active ? [] : [5, 6]);
     context.beginPath();
     context.moveTo(a.x, a.y);
     context.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, b.x, b.y);
@@ -96,16 +98,6 @@ function draw(now) {
         context.fill();
       }
     }
-    if (edge.delegation) continue;
-    const [labelX, labelY] = point(a, c1, c2, b, .5);
-    context.font = '11px system-ui';
-    const label = executing ? 'Đang xử lý bàn giao' : 'Đã bàn giao';
-    const labelWidth = context.measureText(label).width;
-    context.fillStyle = '#0a1220';
-    context.fillRect(labelX - labelWidth / 2 - 5, labelY - 19, labelWidth + 10, 17);
-    context.fillStyle = color;
-    context.textAlign = 'center';
-    context.fillText(label, labelX, labelY - 7);
   }
   if ((flowing || (recent && progress < 1)) && !motion.matches && !document.hidden) scheduleDraw();
 }
@@ -114,11 +106,16 @@ function scheduleDraw() {
   if (drawRequest === undefined) drawRequest = requestAnimationFrame(draw);
 }
 
-export function drawHandoffs(events, newest, roleEvents = []) {
+export function drawHandoffs(events, newest, roleEvents = [], selection) {
   activity = new Map(roleEvents.filter(event => event.role && !event.ignored).map(event => [event.role, event]));
   const pairs = new Map();
   for (const event of events) pairs.set(event.from + '>' + event.to, event);
   edges = [...pairs.values()].slice(-12);
+  selected = selection?.id;
+  if (selection) {
+    edges = edges.filter(edge => edge.from !== selection.from || edge.to !== selection.to);
+    edges.push(selection);
+  }
   if (newest && newest !== recent) started = performance.now();
   recent = newest;
   scheduleDraw();

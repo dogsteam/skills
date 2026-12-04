@@ -37,13 +37,31 @@ const clients = new Set();
 let published;
 let publishedActivity;
 
-function ignoreLocalFiles() {
-  const exclude = path.join(project, '.git', 'info', 'exclude');
+function ignoreLocalFiles(targetProject = project) {
+  const exclude = path.join(targetProject, '.git', 'info', 'exclude');
   if (!fs.existsSync(path.dirname(exclude))) return;
   const entries = ['/output/xskill-war-room/', '/output/xskill-war-room.url', '/output/xskill-war-room.pid'];
   const current = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
   const missing = entries.filter(entry => !current.split(/\r?\n/).includes(entry));
   if (missing.length) fs.appendFileSync(exclude, `\n# XSkill War Room\n${missing.join('\n')}\n`);
+}
+
+function readCtoInbox(directory) {
+  const file = path.join(directory, 'output', 'xskill-war-room', 'cto-inbox.jsonl');
+  try {
+    return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)
+      .map(line => JSON.parse(line)).slice(-15).reverse();
+  } catch { return []; }
+}
+
+function appendCtoNote(directory, entry) {
+  ignoreLocalFiles(directory);
+  const dir = path.join(directory, 'output', 'xskill-war-room');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.appendFileSync(path.join(dir, 'cto-inbox.jsonl'), JSON.stringify(entry) + '\n');
+  const labels = { approve: 'DUYỆT NGHIỆM THU', changes: 'YÊU CẦU SỬA LẠI', queue: 'GIAO VÀO HÀNG ĐỢI' };
+  const mdLine = `- [${entry.ts}] **${labels[entry.action] ?? entry.action}**${entry.ticket ? ` (${entry.ticket})` : ''}: ${entry.note}\n`;
+  fs.appendFileSync(path.join(dir, 'cto-inbox.md'), mdLine);
 }
 
 function frame(state) {
@@ -146,7 +164,7 @@ const server = http.createServer(async (request, response) => {
       const source = url.searchParams.get('source');
       const detail = monitor.inspect(source, url.searchParams.get('project'), url.searchParams.get('session'));
       return detail
-        ? json(response, 200, { ...detail, runs: linkedRuns(source, detail) })
+        ? json(response, 200, { ...detail, runs: linkedRuns(source, detail), ctoInbox: readCtoInbox(detail.project.directory) })
         : json(response, 404, { error: 'Dự án hoặc phiên đã rời nguồn theo dõi' });
     }
     if (request.method === 'GET' && route === '/api/demo') return json(response, 200, demoState());
@@ -158,6 +176,63 @@ const server = http.createServer(async (request, response) => {
       clients.add(response);
       response.on('close', () => clients.delete(response));
       return;
+    }
+    if (request.method === 'POST' && route === '/api/cto-note') {
+      if (request.headers.origin && request.headers.origin !== origin) {
+        return json(response, 403, { error: 'Nguồn gửi khác War Room' });
+      }
+      if (request.headers['content-type']?.split(';')[0] !== 'application/json') {
+        return json(response, 415, { error: 'Cần Content-Type application/json' });
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > 16 * 1024) return json(response, 400, { error: 'Chỉ đạo vượt quá 16 KiB' });
+        chunks.push(chunk);
+      }
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {
+        return json(response, 400, { error: 'JSON không hợp lệ' });
+      }
+      const detail = monitor.inspect(body?.source || 'antigravity', body?.projectId);
+      if (!detail) return json(response, 404, { error: 'Không tìm thấy dự án đang chọn' });
+      const action = ['approve', 'changes', 'queue'].includes(body?.action) ? body.action : null;
+      const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 1000) : '';
+      const ticket = typeof body?.ticket === 'string' ? body.ticket.trim().slice(0, 120) : '';
+      if (!action || !note) return json(response, 400, { error: 'Cần chọn hành động và nhập nội dung chỉ đạo' });
+      const entry = { ts: new Date().toISOString(), action, ticket, note };
+      appendCtoNote(detail.project.directory, entry);
+      if (ticket) {
+        try {
+          const handoffText = `${action === 'approve' ? '[DUYỆT]' : action === 'changes' ? '[YÊU CẦU SỬA]' : '[HÀNG ĐỢI]'} ${note}`;
+          appendEvent(detail.project.directory, createEvent({
+            repo: detail.project.name, ticket, actor: 'CTO', actorKind: 'human',
+            from: 'cto', to: 'architect', handoff: handoffText
+          }));
+        } catch { /* Keep inbox entry even if ticket scope validation differs. */ }
+      }
+      publish();
+      return json(response, 201, { ok: true, entry });
+    }
+    if (request.method === 'POST' && route === '/api/register') {
+      if (request.headers.origin && request.headers.origin !== origin) {
+        return json(response, 403, { error: 'Nguồn gửi khác War Room' });
+      }
+      if (request.headers['content-type']?.split(';')[0] !== 'application/json') {
+        return json(response, 415, { error: 'Cần Content-Type application/json' });
+      }
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {
+        return json(response, 400, { error: 'JSON không hợp lệ' });
+      }
+      if (typeof body?.project !== 'string' || !path.isAbsolute(body.project)) {
+        return json(response, 400, { error: 'Cần đường dẫn dự án tuyệt đối' });
+      }
+      monitor.addJournalProject(body.project);
+      return json(response, 200, { ok: true, project: body.project });
     }
     if (request.method === 'POST' && route === '/api/event') {
       if (request.headers.origin && request.headers.origin !== origin) {
@@ -202,10 +277,44 @@ function startWatcher() {
   watcher.once('exit', () => { watcher = null; if (!stopping) setTimeout(startWatcher, 2000).unref(); });
 }
 
+function openBrowser(url) {
+  if (!values.open) return;
+  const [command, args] = process.platform === 'win32'
+    ? ['explorer.exe', [url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+  const browser = spawn(command, args, { stdio: 'ignore' });
+  browser.on('error', error => console.error('Không mở được trình duyệt:', error.message));
+  browser.unref();
+}
+
+async function reuseRunningWarRoom(actualPort) {
+  const url = `http://127.0.0.1:${actualPort}`;
+  try {
+    const check = await fetch(`${url}/api/sources`, { signal: AbortSignal.timeout(800) });
+    if (!check.ok) return false;
+    await fetch(`${url}/api/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project }),
+      signal: AbortSignal.timeout(800)
+    }).catch(() => {});
+    ignoreLocalFiles();
+    fs.mkdirSync(output, { recursive: true });
+    fs.writeFileSync(path.join(output, 'xskill-war-room.url'), url);
+    console.log(`XSKILL War Room already running at ${url} (reused for project: ${project})`);
+    openBrowser(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function listen(actualPort, retries) {
-  const onError = error => {
+  const onError = async error => {
     server.removeListener('listening', onListening);
-    if (error.code === 'EADDRINUSE' && retries > 0 && actualPort < 65535) return listen(actualPort + 1, retries - 1);
+    if (error.code === 'EADDRINUSE') {
+      if (await reuseRunningWarRoom(actualPort)) return;
+      if (retries > 0 && actualPort < 65535) return listen(actualPort + 1, retries - 1);
+    }
     throw error;
   };
   function onListening() {
@@ -222,13 +331,7 @@ function listen(actualPort, retries) {
       for (const client of clients) client.write(': War Room\n\n');
     }, 15000).unref();
     console.log(`XSKILL War Room running at ${url} (project: ${project})`);
-    if (values.open) {
-      const [command, args] = process.platform === 'win32'
-        ? ['explorer.exe', [url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
-      const browser = spawn(command, args, { stdio: 'ignore' });
-      browser.on('error', error => console.error('Không mở được trình duyệt:', error.message));
-      browser.unref();
-    }
+    openBrowser(url);
   }
   server.once('error', onError);
   server.once('listening', onListening);

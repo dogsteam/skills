@@ -1,33 +1,10 @@
 ---
 name: pitfall-memory-xskill
-description: Bảo tàng Cạm bẫy & Tích lũy Tri thức Sống (Độc quyền Trương Tổng): Tự động ghi nhớ mọi lỗi lầm kỹ thuật, bài học thực chiến, ranh giới dự án vào kho tri thức memory sống động cho từng dự án, ngăn chặn vĩnh viễn việc tái phạm lỗi cũ.
+description: Đọc và lưu bài học kỹ thuật theo dự án để tránh lặp lỗi đã có nguyên nhân và cách xử lý. Dùng khi tiếp nhận dự án hoặc sau khi khắc phục một lỗi có thể tái diễn.
 ---
 
-# 📚 PITFALL-MEMORY-XSKILL — BẢO TÀNG CẠM BẪY & KHO TRI THỨC TIẾN HÓA
+# Kho cạm bẫy của dự án
 
-> **Nguyên tắc vàng:**  
-> *"Vấp ngã một lần là bài học. Vấp ngã lần hai cùng một lỗi là thiếu năng lực kiến trúc. Toàn bộ lỗi lầm kỹ thuật phải được đúc kết thành Luật bất biến."*
+Dùng kho sẵn có, thường là `output/pitfalls.json` hoặc mục Pitfalls trong `AGENTS.md`. Khi vào dự án, chỉ đọc các mục liên quan đến phạm vi đang làm và kiểm tra còn đúng với stack hiện tại.
 
----
-
-## 1. CẤU TRÚC KHO LƯU TRỮ TRI THỨC (PITFALL VAULT)
-Mỗi dự án trong hệ sinh thái duy trì file cẩm nang và kho cạm bẫy riêng:
-* Vị trí lưu trữ: `output/pitfalls.json` hoặc mục `## CÁC BÀI HỌC KINH NGHIỆM & CẠM BẪY ĐÃ XỬ LÝ` trong `AGENTS.md`.
-
-## 2. ĐỊNH DẠNG MỘT BẢN GHI CẠM BẪY (PITFALL ENTRY)
-```json
-{
-  "id": "PITFALL-2026-001",
-  "project": "XeChung",
-  "title": "Telegram Drop Updates & Process Restart Amnesia",
-  "rootCause": "Lệnh bot.start cấu hình drop_pending_updates: true làm rơi tin nhắn khi daemon reload, bộ nhớ RAM bị reset.",
-  "permanentFix": "Đổi sang drop_pending_updates: false, ghi nhận trạng thái tác vụ xuống output/active_tasks_persistence.json và kích hoạt resumeInterruptedTasks khi onStart.",
-  "preventionRule": "Mọi tiến trình tác vụ chạy ngầm bắt buộc phải ghi xuống đĩa cứng, cấm dựa vào RAM đơn thuần."
-}
-```
-
-## 3. QUY TẮC NẠP TRI THỨC VÀO QUY TRÌNH
-1. **Trước khi bắt tay vào code bất kỳ dự án nào:**
-   - KTS Trưởng và Dev Amelia phải quét nhanh các Pitfalls đã ghi nhận của dự án đó.
-2. **Khi phát hiện nguy cơ tái phạm:**
-   - Cảnh báo lập tức: `⚠️ Phát hiện nguy cơ dính Pitfall PITFALL-XXX, tự động kích hoạt phương án phòng vệ đã lưu!`.
+Khi có bài học có thể tái sử dụng, cập nhật mục cùng nguyên nhân thay vì tạo thêm bản ghi. Ghi mã, dự án, dấu hiệu nhận biết, nguyên nhân đã xác minh, cách sửa và biện pháp phòng ngừa. Dẫn log hoặc commit khi có. Tuân thủ quy tắc repo về lưu và commit tài liệu nội bộ.

@@ -17,7 +17,7 @@ export function workflowOf(run) {
     // All participating roles must finish; a single green role cannot finish a phase.
     const latestByRole = new Map(phaseEvents.filter(event => event.role).map(event => [event.role, event]));
     const values = [...latestByRole.values()].map(event => event.status);
-    const required = id === 'verification' ? (run.requiredRoles ?? []).filter(role => ['qa', 'reviewer'].includes(role)) : [];
+    const required = id === 'verification' ? (run.requiredRoles ?? []).filter(role => ['qa', 'qa-vitest', 'qa-playwright', 'reviewer'].includes(role)) : [];
     const missing = required.some(role => !latestByRole.has(role));
     const result = values.includes('blocked') ? 'blocked' : values.includes('working') ? 'working' :
       values.includes('waiting') || (missing && phaseEvents.length) ? 'waiting' : values.length && values.every(value => value === 'done') ? 'done' :
