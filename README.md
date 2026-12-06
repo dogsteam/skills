@@ -10,6 +10,7 @@ Bắt đầu bằng [xSkill](xskill/SKILL.md) để điều phối một đầu 
 | Nghiệm thu Web/Fullstack | [Hai QA Vitest và Playwright](bmad-architect-dispatch/references/dual-qa.md) |
 | Chuẩn bị công cụ và runner QA | [Môi trường QA](xskill/references/qa-testing-guide.md) |
 | Đối soát bằng chứng, chẩn đoán lỗi, ghi bài học | [Audit](anti-hallucination-audit/SKILL.md), [tự sửa](self-healing-loop-xskill/SKILL.md), [cạm bẫy](pitfall-memory-xskill/SKILL.md) |
+| Tra cứu docs mới & soi DB PostgreSQL | [Context7 Docs](context7-docs-xskill/SKILL.md), [Postgres Read-Only](postgres-readonly-xskill/SKILL.md) |
 | Đo hiệu năng, báo cáo nhiều dự án | [Benchmark](evals-benchmark-xskill/SKILL.md), [thư ký](executive-secretary-xskill/SKILL.md) |
 | Kiến trúc mobile dùng OTA/SDUI | [Kiến trúc mobile](facebook-like-xskill/SKILL.md) |
 | Chọn kênh build và phát hành | [Điều phối phát hành](build-deploy-xskill/SKILL.md) chuyển đến [Mobile](mobile-store-deploy/SKILL.md) hoặc [Node SEA/VPS](node-sea-pack-and-update/SKILL.md) theo đích. |

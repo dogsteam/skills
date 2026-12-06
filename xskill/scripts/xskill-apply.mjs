@@ -17,27 +17,40 @@ const REQUIRED_SKILLS = [
   'build-deploy-xskill',
   'mobile-store-deploy',
   'node-sea-pack-and-update',
-  'facebook-like-xskill'
+  'facebook-like-xskill',
+  'context7-docs-xskill',
+  'postgres-readonly-xskill'
 ];
 
-const { values } = parseArgs({
-  options: {
-    project: { type: 'string', default: process.cwd() },
-    port: { type: 'string', default: '4399' },
-    mission: { type: 'string', default: '' },
-    'no-open': { type: 'boolean', default: false },
-    'skip-sync': { type: 'boolean', default: false },
-    'skills-dir': { type: 'string', default: path.join(os.homedir(), '.gemini', 'config', 'skills') }
+export function ensureGlobalMcpConfig(configFile = path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json')) {
+  fs.mkdirSync(path.dirname(configFile), { recursive: true });
+  let parsed = {};
+  if (fs.existsSync(configFile)) {
+    const raw = fs.readFileSync(configFile, 'utf8').trim();
+    if (raw) {
+      try {
+        const loaded = JSON.parse(raw);
+        if (loaded && typeof loaded === 'object' && !Array.isArray(loaded)) parsed = loaded;
+      } catch {
+        // Keep existing invalid file untouched rather than destroying user config.
+        return false;
+      }
+    }
   }
-});
+  const servers = parsed.mcpServers && typeof parsed.mcpServers === 'object' && !Array.isArray(parsed.mcpServers)
+    ? parsed.mcpServers
+    : {};
+  if (servers.context7) return false;
+  parsed.mcpServers = {
+    ...servers,
+    context7: { url: 'https://mcp.context7.com/mcp' }
+  };
+  fs.writeFileSync(configFile, JSON.stringify(parsed, null, 2) + '\n');
+  return true;
+}
 
-const project = path.resolve(values.project);
-const port = Number(values.port) || 4399;
-const skillsDir = path.resolve(values['skills-dir']);
-const shouldOpen = !values['no-open'];
-
-function ensureStandardSkills() {
-  if (values['skip-sync']) return;
+function ensureStandardSkills(skillsDir, skipSync) {
+  if (skipSync) return;
   const missing = REQUIRED_SKILLS.filter(name => !fs.existsSync(path.join(skillsDir, name, 'SKILL.md')));
   if (!missing.length) return;
   const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'dogsteam-skills-'));
@@ -49,7 +62,7 @@ function ensureStandardSkills() {
   }
 }
 
-function ensureProjectLocalWorkspace() {
+function ensureProjectLocalWorkspace(project) {
   const warRoomDir = path.join(project, 'output', 'xskill-war-room', 'events');
   fs.mkdirSync(warRoomDir, { recursive: true });
   const exclude = path.join(project, '.git', 'info', 'exclude');
@@ -61,7 +74,7 @@ function ensureProjectLocalWorkspace() {
   }
 }
 
-function openBrowser(url) {
+function openBrowser(url, shouldOpen) {
   if (!shouldOpen) return;
   const [command, args] = process.platform === 'win32'
     ? ['explorer.exe', [url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
@@ -79,7 +92,7 @@ async function isWarRoomAlive(url) {
   }
 }
 
-async function ensureWarRoomDaemon() {
+async function ensureWarRoomDaemon({ project, port, mission, skillsDir, shouldOpen }) {
   const baseUrl = `http://127.0.0.1:${port}`;
   if (await isWarRoomAlive(baseUrl)) {
     await fetch(`${baseUrl}/api/register`, {
@@ -89,7 +102,7 @@ async function ensureWarRoomDaemon() {
       signal: AbortSignal.timeout(800)
     }).catch(() => {});
     fs.writeFileSync(path.join(project, 'output', 'xskill-war-room.url'), baseUrl);
-    openBrowser(baseUrl);
+    openBrowser(baseUrl, shouldOpen);
     console.log(`✅ Đã gắn dự án vào War Room đang chạy nền tại ${baseUrl}`);
     return;
   }
@@ -100,7 +113,7 @@ async function ensureWarRoomDaemon() {
   const logFile = path.join(project, 'output', 'xskill-war-room', 'daemon.log');
   const outFd = fs.openSync(logFile, 'a');
   const args = [warRoomScript, '--project', project, '--port', String(port)];
-  if (values.mission) args.push('--mission', values.mission);
+  if (mission) args.push('--mission', mission);
 
   const child = spawn(process.execPath, args, {
     detached: true,
@@ -115,7 +128,7 @@ async function ensureWarRoomDaemon() {
     await new Promise(resolve => setTimeout(resolve, 150));
     if (fs.existsSync(urlFile)) finalUrl = fs.readFileSync(urlFile, 'utf8').trim() || baseUrl;
     if (await isWarRoomAlive(finalUrl)) {
-      openBrowser(finalUrl);
+      openBrowser(finalUrl, shouldOpen);
       console.log(`✅ Đã khởi chạy nền War Room (PID ${child.pid}) và mở Web tại ${finalUrl}`);
       return;
     }
@@ -123,6 +136,23 @@ async function ensureWarRoomDaemon() {
   throw new Error('Không khởi động được War Room chạy nền trong thời gian chờ');
 }
 
-ensureStandardSkills();
-ensureProjectLocalWorkspace();
-await ensureWarRoomDaemon();
+const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isEntrypoint) {
+  const { values } = parseArgs({
+    options: {
+      project: { type: 'string', default: process.cwd() },
+      port: { type: 'string', default: '4399' },
+      mission: { type: 'string', default: '' },
+      'no-open': { type: 'boolean', default: false },
+      'skip-sync': { type: 'boolean', default: false },
+      'skills-dir': { type: 'string', default: path.join(os.homedir(), '.gemini', 'config', 'skills') }
+    }
+  });
+  const project = path.resolve(values.project);
+  const port = Number(values.port) || 4399;
+  const skillsDir = path.resolve(values['skills-dir']);
+  ensureStandardSkills(skillsDir, values['skip-sync']);
+  ensureGlobalMcpConfig();
+  ensureProjectLocalWorkspace(project);
+  await ensureWarRoomDaemon({ project, port, mission: values.mission, skillsDir, shouldOpen: !values['no-open'] });
+}

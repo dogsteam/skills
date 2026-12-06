@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { readAntigravityTranscript, readArchitectQueues } from '../scripts/war-room-antigravity.mjs';
+import { ensureGlobalMcpConfig } from '../scripts/xskill-apply.mjs';
 import { activityStatus, computeTruthDiagnostics, teamSnapshot } from '../ui/war-room-monitor.js';
 
 test('activityStatus distinguishes working, completed, failed, and idle turns', () => {
@@ -40,7 +41,7 @@ test('teamSnapshot merges live subagents into XSkill office rooms and preserves 
     }]
   };
 
-  const snap = teamSnapshot(detail);
+  const snap = teamSnapshot(detail, { now: Date.parse('2026-12-04T01:10:00Z') });
   const [run] = snap.runs;
   const arch = run.roles.find(r => r.id === 'architect');
   const vitest = run.roles.find(r => r.id === 'qa-vitest');
@@ -72,7 +73,7 @@ test('teamSnapshot disambiguates duplicate unassigned subagents and populates na
     runs: []
   };
 
-  const [run] = teamSnapshot(detail).runs;
+  const [run] = teamSnapshot(detail, { now: Date.parse('2026-12-04T02:10:00Z') }).runs;
   assert.equal(run.nativeTeam, true);
   assert.equal(run.updatedAt, '2026-12-04T02:00:00Z');
   assert.deepEqual(run.roles.filter(r => r.room === 'unassigned').map(r => r.name), ['research', 'research (2)']);
@@ -104,7 +105,7 @@ test('teamSnapshot binds prefixed subagent names (independent-reviewer, portal-q
     }]
   };
 
-  const [run] = teamSnapshot(detail).runs;
+  const [run] = teamSnapshot(detail, { now: Date.parse('2026-12-04T02:10:00Z') }).runs;
   assert.equal(run.roles.length, 5);
   assert.equal(run.roles.find(r => r.id === 'reviewer').live.name, 'independent-reviewer');
   assert.equal(run.roles.find(r => r.id === 'qa-vitest').live.name, 'portal-qa-vitest');
@@ -213,4 +214,17 @@ test('xskill-apply starts background War Room daemon, updates git exclude, and r
   const out2 = execFileSync(process.execPath, [applyScript, '--project', projB, '--port', String(port), '--no-open', '--skip-sync', '--skills-dir', emptySkills], { encoding: 'utf8' });
   assert.match(out2, /gắn dự án vào War Room đang chạy nền/);
   assert.equal(fs.readFileSync(path.join(projB, 'output', 'xskill-war-room.url'), 'utf8'), `http://127.0.0.1:${port}`);
+});
+
+test('ensureGlobalMcpConfig adds context7 safely without removing existing MCP servers', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xskill-mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const mcpFile = path.join(dir, 'mcp_config.json');
+  fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { custom: { command: 'echo' } } }));
+
+  assert.equal(ensureGlobalMcpConfig(mcpFile), true);
+  const updated = JSON.parse(fs.readFileSync(mcpFile, 'utf8'));
+  assert.equal(updated.mcpServers.custom.command, 'echo');
+  assert.equal(updated.mcpServers.context7.url, 'https://mcp.context7.com/mcp');
+  assert.equal(ensureGlobalMcpConfig(mcpFile), false);
 });

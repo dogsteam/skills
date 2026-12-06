@@ -23,4 +23,8 @@ for item in "$REPO_DIR"/*; do
   cp -a "$item" "${TARGET_DIR}/${name}"
 done
 
-echo "✅ Installed all dogsteam/skills (including xskill) to $TARGET_DIR"
+if command -v node >/dev/null 2>&1; then
+  node -e "import('${TARGET_DIR}/xskill/scripts/xskill-apply.mjs').then(m => m.ensureGlobalMcpConfig())" >/dev/null 2>&1 || true
+fi
+
+echo "✅ Installed all dogsteam/skills (including xskill + Context7 MCP) to $TARGET_DIR"
