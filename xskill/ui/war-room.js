@@ -317,10 +317,12 @@ function paintMap(run) {
     staleBtn.setAttribute('aria-pressed', String(showingStale));
     staleBtn.textContent = showingStale ? 'Ẩn agent phiên cũ' : `+${staleCount} agent phiên cũ`;
   }
+  const hasTopNeighbors = rooms.some(([r]) => r === 'leadership' || r === 'operations');
   const lanes = rooms.map(([room, label, roles], index) => {
     const lane = el('section', undefined, 'role-lane');
     lane.dataset.lane = String(index);
     if (room) lane.dataset.room = room;
+    if (room === 'architecture' && !hasTopNeighbors) lane.dataset.centered = 'true';
     const list = el('ul');
     for (const role of roles) {
       const row = el('li');

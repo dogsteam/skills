@@ -502,25 +502,34 @@ main:focus { outline: none; }
   background: repeating-linear-gradient(0deg, transparent 0 29px, #433e39 29px 30px), #292724;
 }
 .role-map.office-map {
+  display: flex;
+  flex-wrap: wrap;
   min-height: 0;
-  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
   align-items: stretch;
   gap: 12px;
 }
 .office-map .role-lane {
   --room: #76bad8;
+  flex: 1 1 220px;
+  min-width: 0;
   padding: 12px;
   border: 1px solid color-mix(in srgb, var(--room) 70%, #292724);
   background: color-mix(in srgb, var(--room) 16%, #272522);
 }
 .office-map [data-room="leadership"] { --room: #ffc670; }
 .office-map [data-room="architecture"] { --room: #cba2ff; }
+.office-map [data-room="architecture"][data-centered="true"] {
+  flex: 0 0 min(100%, 420px);
+  width: min(100%, 420px);
+  margin-inline: calc((100% - min(100%, 420px)) / 2);
+}
 .office-map [data-room="operations"] { --room: #f5a077; }
-.office-map [data-room="quality"] { --room: #f3a3b7; }
+.office-map [data-room="quality"] { --room: #f3a3b7; flex: 1 1 320px; }
+.office-map [data-room="development"] { flex: 1 1 320px; }
 .office-map [data-room="quality"]:has(li:nth-child(3)),
 .office-map [data-room="development"]:has(li:nth-child(3)),
 .office-map [data-room="planning"],
-.office-map [data-room="unassigned"] { grid-column: 1 / -1; }
+.office-map [data-room="unassigned"] { flex: 1 1 100%; }
 .office-map [data-room="unassigned"] { --room: #7ea8c9; }
 .office-map .role-lane h3 {
   color: var(--room);
@@ -647,10 +656,8 @@ main:focus { outline: none; }
   font: inherit;
 }
 @media (max-width: 650px) {
-  .role-map.office-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .office-map .role-lane { grid-column: 1 / -1; }
-  .office-map [data-room="leadership"],
-  .office-map [data-room="architecture"] { grid-column: span 1; }
+  .office-map .role-lane,
+  .office-map [data-room="architecture"][data-centered="true"] { flex: 1 1 100%; width: 100%; }
 }
 
 .monitor-controls { align-items: start; padding-block: 10px; gap: 8px 18px; }
