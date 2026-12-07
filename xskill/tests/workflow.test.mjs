@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { workflowOf } from '../ui/war-room-flow.js';
+import { activeEdgeIds, workflowOf } from '../ui/war-room-flow.js';
 import { createEvent } from '../scripts/war-room-state.mjs';
 
 test('requires the architect at intake and assignment', () => {
@@ -57,4 +57,30 @@ test('the work badge distinguishes handover, approval, and work reopened after h
   assert.equal(workflowOf({ ...run, events: [summary, { phase: 'execution', role: 'fe-dev', status: 'done' }] }).result.label, 'Việc chưa bàn giao');
   assert.equal(workflowOf({ ...run, roles: [{ status: 'working' }] }).result.label, 'Việc đang làm');
   assert.equal(workflowOf({ ...run, gates: { test: { status: 'fail' } } }).result.label, 'Việc đang kẹt');
+});
+
+test('activeEdgeIds stops animating completed return-to-architect and superseded handoff edges', () => {
+  const now = Date.parse('2026-12-07T03:03:15Z');
+  const handoffs = [
+    { id: 'h-dev-arch', from: 'be-dev', to: 'architect', ts: '2026-12-07T02:45:18Z' },
+    { id: 'h-qa-arch', from: 'qa', to: 'architect', ts: '2026-12-07T02:48:39Z' },
+    { id: 'h-rev-arch', from: 'reviewer', to: 'architect', ts: '2026-12-07T02:58:37Z' },
+    { id: 'h-sec-arch', from: 'secretary', to: 'architect', ts: '2026-12-07T03:01:39Z' },
+    { id: 'h-cto-arch', from: 'cto', to: 'architect', ts: '2026-12-07T03:02:58Z' },
+    { id: 'h-arch-git', from: 'architect', to: 'git-ci', ts: '2026-12-07T03:02:59Z' },
+    { id: 'h-arch-dep', from: 'architect', to: 'deploy', ts: '2026-12-07T03:03:00Z' },
+    { id: 'h-git-dep', from: 'git-ci', to: 'deploy', ts: '2026-12-07T03:03:10Z' }
+  ];
+  const roleEvents = [
+    { role: 'architect', status: 'working', ts: '2026-12-07T03:03:13Z' },
+    { role: 'be-dev', status: 'done', ts: '2026-12-07T02:45:18Z' },
+    { role: 'qa', status: 'done', ts: '2026-12-07T02:48:39Z' },
+    { role: 'reviewer', status: 'done', ts: '2026-12-07T02:58:37Z' },
+    { role: 'secretary', status: 'done', ts: '2026-12-07T03:01:39Z' },
+    { role: 'git-ci', status: 'done', ts: '2026-12-07T03:03:10Z' },
+    { role: 'deploy', status: 'working', ts: '2026-12-07T03:03:12Z' }
+  ];
+
+  const active = activeEdgeIds(handoffs, roleEvents, now);
+  assert.deepEqual([...active], ['h-git-dep']);
 });

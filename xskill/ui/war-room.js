@@ -340,11 +340,13 @@ function paintMap(run) {
       button.dataset.focusKey = 'role-' + role.id;
       button.dataset.mapRole = role.id;
       const liveMeta = role.live ? activityStatus(role.live) : null;
-      const isRuntimeOnly = Boolean(role.live && role.id === role.live.id);
-      const effectiveStatus = liveMeta ? (isRuntimeOnly || role.status === 'unassigned' ? liveMeta[0] : role.status) : role.status;
-      button.dataset.status = effectiveStatus;
-      if (liveMeta) button.dataset.liveState = liveMeta[0];
       const update = run.events.filter(event => !event.ignored && event.role === role.id).at(-1);
+      const journalNewerDone = Boolean(update && role.status !== 'working' && (!role.live?.updatedAt || update.ts > role.live.updatedAt));
+      const isRuntimeOnly = Boolean(role.live && role.id === role.live.id);
+      const effectiveStatus = journalNewerDone ? role.status
+        : liveMeta ? (isRuntimeOnly || role.status === 'unassigned' ? liveMeta[0] : role.status) : role.status;
+      button.dataset.status = effectiveStatus;
+      if (liveMeta && !journalNewerDone) button.dataset.liveState = liveMeta[0];
       if (update) button.dataset.updatedAt = update.ts;
       button.setAttribute('aria-pressed', String(role.id === selectedRole));
       const inactive = !role.live && role.status === 'unassigned' && run.requiredRoles.length > 0 && !run.requiredRoles.includes(role.id);
@@ -811,7 +813,13 @@ tabs.forEach(button => {
 function drawLiveFlow(run) {
   const events = [...run.events];
   for (const role of run.roles) {
-    if (role.live && activityStatus(role.live)[0] === 'working') {
+    if (!role.live || activityStatus(role.live)[0] !== 'working') continue;
+    const lastJournal = run.events.filter(e => !e.ignored && e.role === role.id).at(-1);
+    const journalNewerFinished = Boolean(
+      lastJournal && lastJournal.status !== 'working' &&
+      (!role.live.updatedAt || lastJournal.ts > role.live.updatedAt)
+    );
+    if (!journalNewerFinished) {
       events.push({ role: role.id, status: 'working', ts: new Date().toISOString() });
     }
   }

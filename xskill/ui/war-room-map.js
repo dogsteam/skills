@@ -1,3 +1,5 @@
+import { activeEdgeIds } from './war-room-flow.js';
+
 const arena = document.querySelector('.arena');
 const canvas = document.getElementById('handoff-canvas');
 const context = canvas.getContext('2d');
@@ -66,6 +68,7 @@ function draw(now) {
     }];
   }));
   const progress = (now - started) / 1100;
+  const executingEdges = activeEdgeIds(edges, [...activity.values()]);
   let flowing = false;
   for (const edge of edges) {
     const from = locations.get(edge.from);
@@ -74,12 +77,13 @@ function draw(now) {
     const a = anchor(from, to);
     const b = anchor(to, from);
     const [c1, c2] = controls(a, b);
-    const target = activity.get(edge.to);
-    const executing = target?.status === 'working' && Date.now() - Date.parse(target.ts) < 15000;
+    const executing = executingEdges.has(edge.id);
     const active = executing || (edge.id === recent && progress < 1);
     flowing ||= executing;
     const chosen = edge.id === selected;
-    const color = chosen ? '#facc71' : executing ? '#58d9f3' : active ? '#c7a3ff' : 'rgba(167, 141, 222, .34)';
+    const targetDone = activity.get(edge.to)?.status === 'done' && activity.get(edge.from)?.status === 'done';
+    const color = chosen ? '#facc71' : executing ? '#58d9f3' : active ? '#c7a3ff'
+      : targetDone ? 'rgba(96, 223, 183, .28)' : 'rgba(167, 141, 222, .34)';
     context.strokeStyle = color;
     context.lineWidth = chosen ? 3 : active ? 2 : 1.5;
     context.setLineDash(chosen || active ? [] : [5, 6]);

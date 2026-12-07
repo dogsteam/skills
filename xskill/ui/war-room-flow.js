@@ -60,3 +60,40 @@ function runResult(run, events) {
   }
   return { status: 'pending', label: 'Chưa ghi nhận tiến độ' };
 }
+
+const HUB_ROLES = new Set(['cto', 'architect']);
+
+export function activeEdgeIds(edges, roleEvents = [], now = Date.now()) {
+  const activity = new Map(
+    roleEvents.filter(event => event.role && !event.ignored).map(event => [event.role, event])
+  );
+  const active = new Set();
+
+  for (const edge of edges) {
+    const target = activity.get(edge.to);
+    if (target?.status !== 'working') continue;
+    const targetAge = now - Date.parse(target.ts);
+    if (!Number.isFinite(targetAge) || targetAge >= 15000) continue;
+
+    // Only the latest handoff pointing to `edge.to` can be actively flowing.
+    const edgeTs = edge.ts ?? '';
+    const supersededTo = edges.some(other =>
+      other !== edge && other.to === edge.to && (other.ts ?? '') > edgeTs
+    );
+    if (supersededTo) continue;
+
+    // For hub roles (architect/cto), stop animating once the hub has moved on
+    // (sent a downstream handoff at/after this report) or once the report is >60s old.
+    if (HUB_ROLES.has(edge.to)) {
+      const hubMovedOn = edges.some(other =>
+        other.from === edge.to && (other.ts ?? '') >= edgeTs
+      );
+      if (hubMovedOn) continue;
+      const edgeAge = edgeTs ? now - Date.parse(edgeTs) : Infinity;
+      if (!Number.isFinite(edgeAge) || edgeAge > 60_000) continue;
+    }
+
+    active.add(edge.id);
+  }
+  return active;
+}
