@@ -123,3 +123,39 @@ export function isRoleVisibleInMode(run, role, mode, { handoffIds = new Set(), l
   if (handoffIds.has(role.id)) return true;
   return false;
 }
+
+export function isHorizontalEdge(from, to) {
+  const rowTolerance = Math.max(from.height || 0, to.height || 0, 80) * 0.75;
+  return Math.abs(from.y - to.y) < rowTolerance;
+}
+
+export function edgeAnchors(from, to) {
+  const horizontal = isHorizontalEdge(from, to);
+  if (horizontal) {
+    const dir = Math.sign(to.x - from.x) || 1;
+    return {
+      horizontal: true,
+      a: { x: from.x + (from.width / 2 + 3) * dir, y: from.y },
+      b: { x: to.x - (to.width / 2 + 3) * dir, y: to.y }
+    };
+  }
+  const dirY = Math.sign(to.y - from.y) || 1;
+  return {
+    horizontal: false,
+    a: { x: from.x, y: from.y + (from.height / 2 + 3) * dirY },
+    b: { x: to.x, y: to.y - (to.height / 2 + 3) * dirY }
+  };
+}
+
+export function edgeControls(a, b, horizontal) {
+  if (horizontal) {
+    if (Math.abs(a.x - b.x) > 280) {
+      const y = Math.min(a.y, b.y) - 72;
+      return [{ x: a.x, y }, { x: b.x, y }];
+    }
+    const midX = (a.x + b.x) / 2;
+    return [{ x: midX, y: a.y }, { x: midX, y: b.y }];
+  }
+  const midY = (a.y + b.y) / 2;
+  return [{ x: a.x, y: midY }, { x: b.x, y: midY }];
+}

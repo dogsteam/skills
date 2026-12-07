@@ -1,4 +1,4 @@
-import { activeEdgeIds } from './war-room-flow.js';
+import { activeEdgeIds, edgeAnchors, edgeControls } from './war-room-flow.js';
 
 const arena = document.querySelector('.arena');
 const canvas = document.getElementById('handoff-canvas');
@@ -10,25 +10,6 @@ let recent;
 let started = 0;
 let drawRequest;
 let activity = new Map();
-
-function anchor(from, to) {
-  const horizontal = Math.abs(from.x - to.x) >= Math.abs(from.y - to.y) * .6;
-  if (horizontal) return { x: from.x + (from.width / 2 + 3) * Math.sign(to.x - from.x), y: from.y };
-  return { x: from.x, y: from.y + (from.height / 2 + 3) * Math.sign(to.y - from.y) };
-}
-
-function controls(a, b) {
-  if (Math.abs(a.x - b.x) > 280) {
-    const y = Math.min(a.y, b.y) - 115;
-    return [{ x: a.x, y }, { x: b.x, y }];
-  }
-  if (Math.abs(a.x - b.x) >= Math.abs(a.y - b.y) * .6) {
-    const mid = (a.x + b.x) / 2;
-    return [{ x: mid, y: a.y }, { x: mid, y: b.y }];
-  }
-  const mid = (a.y + b.y) / 2;
-  return [{ x: a.x, y: mid }, { x: b.x, y: mid }];
-}
 
 function point(a, c1, c2, b, t) {
   const inverse = 1 - t;
@@ -74,9 +55,8 @@ function draw(now) {
     const from = locations.get(edge.from);
     const to = locations.get(edge.to);
     if (!from || !to || from === to) continue;
-    const a = anchor(from, to);
-    const b = anchor(to, from);
-    const [c1, c2] = controls(a, b);
+    const { horizontal, a, b } = edgeAnchors(from, to);
+    const [c1, c2] = edgeControls(a, b, horizontal);
     const executing = executingEdges.has(edge.id);
     const active = executing || (edge.id === recent && progress < 1);
     flowing ||= executing;

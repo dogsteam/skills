@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeEdgeIds, effectiveRoleStatus, isRoleVisibleInMode, workflowOf } from '../ui/war-room-flow.js';
+import { activeEdgeIds, edgeAnchors, edgeControls, effectiveRoleStatus, isRoleVisibleInMode, workflowOf } from '../ui/war-room-flow.js';
 import { createEvent } from '../scripts/war-room-state.mjs';
 
 test('requires the architect at intake and assignment', () => {
@@ -110,4 +110,22 @@ test('working desk mode shows only actively working roles and hides done/idle/un
   assert.equal(isRoleVisibleInMode(run, beDev, 'participating', { liveState: 'done' }), true);
   assert.equal(isRoleVisibleInMode(run, ux, 'participating', {}), false);
   assert.equal(isRoleVisibleInMode(run, ux, 'all', {}), true);
+});
+
+test('edgeAnchors targets top-center for downward flows and side-edges only for horizontal same-row flows', () => {
+  const kts = { x: 140, y: 260, width: 150, height: 110 };
+  const childRight = { x: 640, y: 500, width: 150, height: 110 };
+  const down = edgeAnchors(kts, childRight);
+  assert.equal(down.horizontal, false);
+  assert.deepEqual(down.a, { x: 140, y: 260 + 58 });
+  assert.deepEqual(down.b, { x: 640, y: 500 - 58 });
+  const downCtrl = edgeControls(down.a, down.b, down.horizontal);
+  assert.equal(downCtrl[0].x, down.a.x);
+  assert.equal(downCtrl[1].x, down.b.x);
+
+  const neighborSameRow = { x: 360, y: 268, width: 150, height: 110 };
+  const side = edgeAnchors(kts, neighborSameRow);
+  assert.equal(side.horizontal, true);
+  assert.deepEqual(side.a, { x: 140 + 78, y: 260 });
+  assert.deepEqual(side.b, { x: 360 - 78, y: 268 });
 });
