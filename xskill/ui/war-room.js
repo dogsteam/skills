@@ -1,6 +1,6 @@
 import { drawHandoffs } from './war-room-map.js';
 import { logPage } from './war-room-log.js';
-import { workflowOf } from './war-room-flow.js';
+import { effectiveRoleStatus, isRoleVisibleInMode, workflowOf } from './war-room-flow.js';
 import { activityStatus, computeTruthDiagnostics, startMonitor } from './war-room-monitor.js';
 
 const get = id => document.getElementById(id);
@@ -30,7 +30,12 @@ let freshHandoff;
 let selectedHandoff;
 let monitored;
 let recentSession;
-let focusMode = true;
+let deskMode = (() => {
+  try {
+    const saved = localStorage.getItem('xskill-desk-mode');
+    return ['working', 'participating', 'all'].includes(saved) ? saved : 'participating';
+  } catch { return 'participating'; }
+})();
 let monitorControl;
 
 function el(tag, text, className) {
@@ -269,25 +274,21 @@ const officeRooms = [
   ['planning', 'Kế hoạch và thiết kế', ['pm', 'po', 'ux', 'secretary']]
 ];
 
-function isRoleParticipating(run, role, handoffIds) {
-  if (role.id === 'cto' || role.id === 'architect') return true;
-  if (role.live) return true;
-  if (role.status !== 'unassigned') return true;
-  if (run.requiredRoles?.includes(role.id)) return true;
-  if (handoffIds.has(role.id)) return true;
-  return false;
-}
-
 function paintMap(run) {
   const shown = currentHandoff(run);
   const map = get('role-map');
   map.classList.add('office-map');
   const handoffIds = new Set(run.handoffs.flatMap(h => [h.from, h.to]));
-  let hiddenDeskCount = 0;
+  const activeMode = showDemo ? 'all' : deskMode;
+  const counts = { working: 0, participating: 0, all: run.roles.length };
+  for (const role of run.roles) {
+    const liveState = role.live ? activityStatus(role.live)[0] : null;
+    if (isRoleVisibleInMode(run, role, 'working', { handoffIds, liveState })) counts.working++;
+    if (isRoleVisibleInMode(run, role, 'participating', { handoffIds, liveState })) counts.participating++;
+  }
   const filterRoles = list => list.filter(role => {
-    const keep = showDemo || !focusMode || isRoleParticipating(run, role, handoffIds);
-    if (!keep) hiddenDeskCount++;
-    return keep;
+    const liveState = role.live ? activityStatus(role.live)[0] : null;
+    return isRoleVisibleInMode(run, role, activeMode, { handoffIds, liveState });
   });
   const assigned = new Set(officeRooms.flatMap(([, , ids]) => ids));
   const rooms = officeRooms.map(([room, label, ids]) => {
@@ -299,19 +300,20 @@ function paintMap(run) {
   const unassigned = filterRoles(run.roles.filter(role => role.live && !assigned.has(role.id) && !roomIds.has(role.room)));
   if (unassigned.length) rooms.push(['unassigned', 'Agent chưa gắn vai trò', unassigned]);
 
-  const focusBtn = get('focus-toggle');
-  if (focusBtn) {
-    focusBtn.hidden = showDemo;
-    focusBtn.setAttribute('aria-pressed', String(focusMode));
-    focusBtn.textContent = focusMode
-      ? (hiddenDeskCount ? `Đã ẩn ${hiddenDeskCount} bàn trống` : 'Chỉ hiện vai tham gia')
-      : 'Hiện tất cả bàn';
+  const modeGroup = document.querySelector('.map-mode-group');
+  if (modeGroup) modeGroup.hidden = showDemo;
+  for (const btn of document.querySelectorAll('[data-desk-mode]')) {
+    const m = btn.dataset.deskMode;
+    btn.setAttribute('aria-pressed', String(m === deskMode));
+    if (m === 'working') btn.textContent = `Đang làm việc (${counts.working})`;
+    else if (m === 'participating') btn.textContent = `Vai tham gia (${counts.participating})`;
+    else btn.textContent = `Tất cả bàn (${counts.all})`;
   }
   const staleBtn = get('stale-toggle');
   if (staleBtn) {
     const staleCount = run.staleSubagentCount ?? 0;
     const showingStale = monitorControl?.getIncludeStale?.() ?? false;
-    staleBtn.hidden = showDemo || (!staleCount && !showingStale);
+    staleBtn.hidden = showDemo || deskMode === 'working' || (!staleCount && !showingStale);
     staleBtn.setAttribute('aria-pressed', String(showingStale));
     staleBtn.textContent = showingStale ? 'Ẩn agent phiên cũ' : `+${staleCount} agent phiên cũ`;
   }
@@ -343,8 +345,7 @@ function paintMap(run) {
       const update = run.events.filter(event => !event.ignored && event.role === role.id).at(-1);
       const journalNewerDone = Boolean(update && role.status !== 'working' && (!role.live?.updatedAt || update.ts > role.live.updatedAt));
       const isRuntimeOnly = Boolean(role.live && role.id === role.live.id);
-      const effectiveStatus = journalNewerDone ? role.status
-        : liveMeta ? (isRuntimeOnly || role.status === 'unassigned' ? liveMeta[0] : role.status) : role.status;
+      const effectiveStatus = effectiveRoleStatus(run, role, liveMeta?.[0] ?? null);
       button.dataset.status = effectiveStatus;
       if (liveMeta && !journalNewerDone) button.dataset.liveState = liveMeta[0];
       if (update) button.dataset.updatedAt = update.ts;
@@ -398,7 +399,24 @@ function paintMap(run) {
     lane.append(el('h3', label), list);
     return lane;
   });
-  map.replaceChildren(...lanes);
+  if (!lanes.length && !showDemo && deskMode === 'working') {
+    const emptyBox = el('div', undefined, 'working-empty');
+    emptyBox.append(
+      el('strong', 'Hiện không có agent nào đang làm việc.'),
+      el('p', 'Các agent trong phiên đã hoàn tất lượt hoặc đang nghỉ.', 'muted')
+    );
+    const backBtn = el('button', 'Xem các vai đã tham gia', 'chip-toggle');
+    backBtn.type = 'button';
+    backBtn.addEventListener('click', () => {
+      deskMode = 'participating';
+      try { localStorage.setItem('xskill-desk-mode', deskMode); } catch {}
+      render();
+    });
+    emptyBox.append(backBtn);
+    map.replaceChildren(emptyBox);
+  } else {
+    map.replaceChildren(...lanes);
+  }
   const picker = get('conversation-select');
   get('conversation-field').hidden = !run.handoffs.length;
   const pickerKey = JSON.stringify(run.handoffs.map(event => event.id));
@@ -869,10 +887,15 @@ monitorControl = startMonitor({
   }
 });
 
-get('focus-toggle')?.addEventListener('click', () => {
-  focusMode = !focusMode;
-  render();
-});
+for (const btn of document.querySelectorAll('[data-desk-mode]')) {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.deskMode;
+    if (!['working', 'participating', 'all'].includes(next) || next === deskMode) return;
+    deskMode = next;
+    try { localStorage.setItem('xskill-desk-mode', deskMode); } catch {}
+    render();
+  });
+}
 
 get('stale-toggle')?.addEventListener('click', () => {
   if (!monitorControl) return;

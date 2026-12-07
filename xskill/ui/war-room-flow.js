@@ -97,3 +97,29 @@ export function activeEdgeIds(edges, roleEvents = [], now = Date.now()) {
   }
   return active;
 }
+
+export function effectiveRoleStatus(run, role, liveState = null) {
+  const events = run?.events ?? [];
+  const update = events.filter(event => !event.ignored && event.role === role.id).at(-1);
+  const journalNewerDone = Boolean(
+    update && role.status !== 'working' && (!role.live?.updatedAt || update.ts > role.live.updatedAt)
+  );
+  if (journalNewerDone) return role.status;
+  if (liveState === 'working') return 'working';
+  const isRuntimeOnly = Boolean(role.live && role.id === role.live.id);
+  if (liveState) return (isRuntimeOnly || role.status === 'unassigned') ? liveState : role.status;
+  return role.status;
+}
+
+export function isRoleVisibleInMode(run, role, mode, { handoffIds = new Set(), liveState = null } = {}) {
+  if (mode === 'all') return true;
+  if (mode === 'working') {
+    return effectiveRoleStatus(run, role, liveState) === 'working';
+  }
+  if (role.id === 'cto' || role.id === 'architect') return true;
+  if (role.live) return true;
+  if (role.status !== 'unassigned') return true;
+  if (run.requiredRoles?.includes(role.id)) return true;
+  if (handoffIds.has(role.id)) return true;
+  return false;
+}

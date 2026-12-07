@@ -53,6 +53,11 @@
       <div>
         <h2 id="map-heading">Luồng công việc XSkill</h2>
       </div>
+      <div class="map-mode-group" role="group" aria-label="Chế độ hiển thị bàn">
+        <button type="button" class="chip-toggle" id="mode-working" data-desk-mode="working" aria-pressed="false">Đang làm việc</button>
+        <button type="button" class="chip-toggle" id="mode-participating" data-desk-mode="participating" aria-pressed="true">Vai tham gia</button>
+        <button type="button" class="chip-toggle" id="mode-all" data-desk-mode="all" aria-pressed="false">Tất cả bàn</button>
+      </div>
     </section>
     <main id="workspace" tabindex="-1">
       <div id="empty" class="empty"><h1 id="empty-title">Đang tải War Room</h1><p id="empty-message">Đang chờ dữ liệu từ máy này.</p></div>
@@ -76,7 +81,6 @@
                 <li data-status="unassigned">Chưa nhận</li>
               </ul>
               <div class="arena-toggles">
-                <button type="button" id="focus-toggle" class="chip-toggle" aria-pressed="true">Ẩn bàn trống</button>
                 <button type="button" id="stale-toggle" class="chip-toggle" aria-pressed="false" hidden></button>
                 <button type="button" id="latest-handoff" class="latest-handoff" hidden></button>
               </div>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeEdgeIds, workflowOf } from '../ui/war-room-flow.js';
+import { activeEdgeIds, effectiveRoleStatus, isRoleVisibleInMode, workflowOf } from '../ui/war-room-flow.js';
 import { createEvent } from '../scripts/war-room-state.mjs';
 
 test('requires the architect at intake and assignment', () => {
@@ -83,4 +83,31 @@ test('activeEdgeIds stops animating completed return-to-architect and superseded
 
   const active = activeEdgeIds(handoffs, roleEvents, now);
   assert.deepEqual([...active], ['h-git-dep']);
+});
+
+test('working desk mode shows only actively working roles and hides done/idle/unassigned roles', () => {
+  const run = {
+    requiredRoles: ['architect', 'be-dev', 'qa'],
+    handoffs: [{ from: 'architect', to: 'be-dev', handoff: 'Code fix' }],
+    events: [
+      { role: 'be-dev', status: 'done', ts: '2026-12-07T03:00:00Z' },
+      { role: 'deploy', status: 'done', ts: '2026-12-07T03:05:00Z' }
+    ]
+  };
+  const arch = { id: 'architect', status: 'done', live: { updatedAt: '2026-12-07T03:04:00Z' } };
+  const beDev = { id: 'be-dev', status: 'done', live: { updatedAt: '2026-12-07T02:59:00Z' } };
+  const deploy = { id: 'deploy', status: 'done', live: { updatedAt: '2026-12-07T03:04:00Z' } };
+  const ux = { id: 'ux', status: 'unassigned' };
+
+  assert.equal(effectiveRoleStatus(run, arch, 'working'), 'working');
+  assert.equal(effectiveRoleStatus(run, deploy, 'working'), 'done');
+
+  assert.equal(isRoleVisibleInMode(run, arch, 'working', { liveState: 'working' }), true);
+  assert.equal(isRoleVisibleInMode(run, beDev, 'working', { liveState: 'done' }), false);
+  assert.equal(isRoleVisibleInMode(run, deploy, 'working', { liveState: 'working' }), false);
+  assert.equal(isRoleVisibleInMode(run, ux, 'working', {}), false);
+
+  assert.equal(isRoleVisibleInMode(run, beDev, 'participating', { liveState: 'done' }), true);
+  assert.equal(isRoleVisibleInMode(run, ux, 'participating', {}), false);
+  assert.equal(isRoleVisibleInMode(run, ux, 'all', {}), true);
 });
