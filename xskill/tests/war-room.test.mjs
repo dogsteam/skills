@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { appendEvent, createEvent, createStore, demoState } from '../scripts/war-room-state.mjs';
+import { appendEvent, computeWarRoomSignature, createEvent, createStore, demoState } from '../scripts/war-room-state.mjs';
 
 const shaA = 'a'.repeat(40);
 const shaB = 'b'.repeat(40);
@@ -113,6 +113,10 @@ test('serves isolated demo, rejects evidence-free PASS and keeps live history', 
     assert.deepEqual(demo.frames.map(frame => frame.runs[0].handoffs.length), [1, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     assert.equal((await post('/api/reset', {})).status, 404);
     assert.deepEqual(await get('/api/state'), before);
+    const health = await get('/api/health');
+    assert.equal(health.ok, true);
+    assert.equal(health.pid, proc.pid);
+    assert.equal(health.signature, computeWarRoomSignature(path.dirname(entry)));
     const asset = await fetch(base + '/war-room.js');
     assert.equal(asset.status, 200);
     assert.match(await asset.text(), /startMonitor/);

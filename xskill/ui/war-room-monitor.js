@@ -357,6 +357,9 @@ export function startMonitor({ onUpdate, onConnection }) {
   let lastDetail = null;
   let inventory = [];
   let request;
+  let pollTimer = null;
+  let pollToken = 0;
+  let consecutiveFailures = 0;
   let signature;
 
   function empty(heading, copy) {
@@ -365,6 +368,20 @@ export function startMonitor({ onUpdate, onConnection }) {
     placeholder.querySelector('p').textContent = copy;
     placeholder.hidden = false;
     get('monitor-detail').hidden = true;
+  }
+
+  function clearScheduledPoll() {
+    if (!pollTimer) return;
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+
+  function scheduleNext(delayMs = 2500) {
+    clearScheduledPoll();
+    pollTimer = setTimeout(() => {
+      pollTimer = null;
+      refresh();
+    }, delayMs);
   }
 
   function paintProjects() {
@@ -416,60 +433,103 @@ export function startMonitor({ onUpdate, onConnection }) {
   }
 
   async function requestJson(url, signal) {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const combinedSignal = typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.any([signal, AbortSignal.timeout(8000)])
+      : signal;
+    const response = await fetch(url, { signal: combinedSignal });
+    if (!response.ok) {
+      const error = new Error('HTTP ' + response.status);
+      error.status = response.status;
+      throw error;
+    }
     return response.json();
   }
 
-  async function refresh() {
-    request?.abort();
-    const controller = new AbortController();
-    request = controller;
+  async function fetchDetailWithSessionFallback(signal) {
+    const query = new URLSearchParams({ source, project });
+    if (session.value) query.set('session', session.value);
     try {
-      inventory = await requestJson('/api/sources', controller.signal);
-      if (controller.signal.aborted) return;
-      onConnection(true);
+      return await requestJson('/api/monitor?' + query, signal);
+    } catch (error) {
+      if (error.status === 404 && session.value && !signal.aborted) {
+        session.value = '';
+        const retryQuery = new URLSearchParams({ source, project });
+        return requestJson('/api/monitor?' + retryQuery, signal);
+      }
+      throw error;
+    }
+  }
+
+  async function refresh(forceAbort = false) {
+    clearScheduledPoll();
+    if (request && !forceAbort) return;
+    if (forceAbort) request?.abort();
+    const controller = new AbortController();
+    const token = ++pollToken;
+    request = controller;
+    let nextDelay = 2500;
+    try {
+      const nextInventory = await requestJson('/api/sources', controller.signal);
+      if (controller.signal.aborted || token !== pollToken) return;
+      inventory = nextInventory;
       paintProjects();
       if (!project || !inventory.find(item => item.id === source)?.available) {
+        consecutiveFailures = 0;
+        onConnection(true);
         signature = undefined;
         lastDetail = null;
         onUpdate(null, null);
         return;
       }
-      const query = new URLSearchParams({ source, project });
-      if (session.value) query.set('session', session.value);
-      const detail = await requestJson('/api/monitor?' + query, controller.signal);
-      if (controller.signal.aborted) return;
-      detail.sourceName = inventory.find(item => item.id === source)?.name;
-      detail.sourceId = source;
-      updateOptions(session, 'Phiên mới nhất', detail.sessions.map(item => ({
-        id: item.id, label: item.title || 'Phiên chưa có tiêu đề', hint: time(item.updatedAt)
-      })));
-      get('monitor-session-field').hidden = detail.sessions.length < 2;
-      get('monitor-empty').hidden = true;
-      get('monitor-detail').hidden = false;
-      try { localStorage.setItem('xskill-monitor-v2', JSON.stringify({ source, project })); } catch {}
-      const serialized = JSON.stringify({ detail, includeStale });
-      if (serialized === signature) return;
-      signature = serialized;
-      lastDetail = detail;
-      renderDetail(detail);
-      onUpdate(detail, teamSnapshot(detail, { includeStale }));
+      const detail = await fetchDetailWithSessionFallback(controller.signal);
+      if (controller.signal.aborted || token !== pollToken) return;
+      consecutiveFailures = 0;
+      onConnection(true);
+      try {
+        detail.sourceName = inventory.find(item => item.id === source)?.name;
+        detail.sourceId = source;
+        updateOptions(session, 'Phiên mới nhất', detail.sessions.map(item => ({
+          id: item.id, label: item.title || 'Phiên chưa có tiêu đề', hint: time(item.updatedAt)
+        })));
+        get('monitor-session-field').hidden = detail.sessions.length < 2;
+        get('monitor-empty').hidden = true;
+        get('monitor-detail').hidden = false;
+        try { localStorage.setItem('xskill-monitor-v2', JSON.stringify({ source, project })); } catch {}
+        const serialized = JSON.stringify({ detail, includeStale });
+        if (serialized === signature) return;
+        signature = serialized;
+        lastDetail = detail;
+        renderDetail(detail);
+        onUpdate(detail, teamSnapshot(detail, { includeStale }));
+      } catch (renderError) {
+        console.error('War Room render:', renderError);
+      }
     } catch (error) {
-      if (controller.signal.aborted) return;
-      onConnection(false);
-      signature = undefined;
-      onUpdate(null, null);
-      if (error.message === 'HTTP 404' && session.value) session.value = '';
-      if (source) empty('Chưa tải được hoạt động', 'War Room đang thử kết nối lại.');
+      if (controller.signal.aborted || token !== pollToken) return;
+      consecutiveFailures += 1;
+      nextDelay = consecutiveFailures === 1 ? 1000 : 2500;
+      if (error.status === 404 && session.value) session.value = '';
+      if (consecutiveFailures >= 2) {
+        onConnection(false);
+        if (!lastDetail && source) {
+          signature = undefined;
+          onUpdate(null, null);
+          empty('Chưa tải được hoạt động', 'War Room đang thử kết nối lại.');
+        }
+      }
+    } finally {
+      if (request === controller) request = null;
+      if (token === pollToken) scheduleNext(nextDelay);
     }
   }
 
   function changed() {
     signature = undefined;
+    lastDetail = null;
+    consecutiveFailures = 0;
     onUpdate(null, null);
     if (project) empty('Đang tải phiên làm việc', 'Đang đọc cập nhật của dự án đã chọn.');
-    refresh();
+    refresh(true);
   }
 
   for (const button of sourceButtons) {
@@ -485,12 +545,11 @@ export function startMonitor({ onUpdate, onConnection }) {
     });
   }
   session.addEventListener('change', changed);
-  refresh();
-  setInterval(refresh, 2500);
+  refresh(true);
 
   return {
     getSelection: () => ({ source, projectId: project }),
-    refreshNow: () => { signature = undefined; return refresh(); },
+    refreshNow: () => { signature = undefined; return refresh(true); },
     setIncludeStale: value => {
       includeStale = Boolean(value);
       if (lastDetail) {

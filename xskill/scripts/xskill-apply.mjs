@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { computeWarRoomSignature } from './war-room-state.mjs';
 
 const REQUIRED_SKILLS = [
   'xskill',
@@ -92,24 +93,59 @@ async function isWarRoomAlive(url) {
   }
 }
 
+async function getRunningWarRoomHealth(url) {
+  try {
+    const res = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(800) });
+    if (res.status === 404) return { ok: false, legacy: true };
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function stopStaleWarRoom(baseUrl, project, stalePid) {
+  const pid = Number.isInteger(stalePid) && stalePid > 0 ? stalePid : (() => {
+    try {
+      const value = Number(fs.readFileSync(path.join(project, 'output', 'xskill-war-room.pid'), 'utf8').trim());
+      return Number.isInteger(value) && value > 0 ? value : null;
+    } catch {
+      return null;
+    }
+  })();
+  if (!pid || pid === process.pid) return false;
+  try { process.kill(pid, 'SIGTERM'); } catch { return false; }
+  for (let i = 0; i < 20; i++) {
+    await new Promise(resolve => setTimeout(resolve, 125));
+    if (!await isWarRoomAlive(baseUrl)) return true;
+  }
+  return !await isWarRoomAlive(baseUrl);
+}
+
 async function ensureWarRoomDaemon({ project, port, mission, skillsDir, shouldOpen }) {
   const baseUrl = `http://127.0.0.1:${port}`;
-  if (await isWarRoomAlive(baseUrl)) {
-    await fetch(`${baseUrl}/api/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project }),
-      signal: AbortSignal.timeout(800)
-    }).catch(() => {});
-    fs.writeFileSync(path.join(project, 'output', 'xskill-war-room.url'), baseUrl);
-    openBrowser(baseUrl, shouldOpen);
-    console.log(`✅ Đã gắn dự án vào War Room đang chạy nền tại ${baseUrl}`);
-    return;
-  }
-
   const warRoomScript = fs.existsSync(path.join(skillsDir, 'xskill', 'scripts', 'war-room.mjs'))
     ? path.join(skillsDir, 'xskill', 'scripts', 'war-room.mjs')
     : fileURLToPath(new URL('./war-room.mjs', import.meta.url));
+  const expectedSignature = computeWarRoomSignature(path.dirname(warRoomScript));
+
+  if (await isWarRoomAlive(baseUrl)) {
+    const health = await getRunningWarRoomHealth(baseUrl);
+    const matchesCurrentCode = health?.ok && health.signature === expectedSignature;
+    const restarted = !matchesCurrentCode && await stopStaleWarRoom(baseUrl, project, health?.pid);
+    if (!restarted && await isWarRoomAlive(baseUrl)) {
+      await fetch(`${baseUrl}/api/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project }),
+        signal: AbortSignal.timeout(800)
+      }).catch(() => {});
+      fs.writeFileSync(path.join(project, 'output', 'xskill-war-room.url'), baseUrl);
+      openBrowser(baseUrl, shouldOpen);
+      console.log(`✅ Đã gắn dự án vào War Room đang chạy nền tại ${baseUrl}`);
+      return;
+    }
+  }
   const logFile = path.join(project, 'output', 'xskill-war-room', 'daemon.log');
   const outFd = fs.openSync(logFile, 'a');
   const args = [warRoomScript, '--project', project, '--port', String(port)];

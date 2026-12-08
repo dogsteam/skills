@@ -350,8 +350,12 @@ export function createSourceMonitor({ codex, antigravity, journalProject } = {})
   const agFiles = ['antigravity', 'antigravity-cli'].map(name => path.join(geminiHome, name, 'conversation_summaries.db'));
   const resolveAntigravityWorkspaces = createAntigravityWorkspaceResolver();
   const journalRoots = new Set(journalProject ? [scopePath(journalProject)].filter(Boolean) : []);
-  let catalog = {};
+  let catalog = {
+    codex: { projects: new Map(), children: new Map(), available: false },
+    antigravity: { projects: new Map(), children: new Map(), available: false }
+  };
   let nextRefresh = 0;
+  let codexNextRefresh = 0;
   const changes = new Map();
 
   function addJournalProject(directory) {
@@ -359,20 +363,25 @@ export function createSourceMonitor({ codex, antigravity, journalProject } = {})
     if (scoped) {
       journalRoots.add(scoped);
       nextRefresh = 0;
+      codexNextRefresh = 0;
     }
   }
 
   function refresh() {
-    if (Date.now() < nextRefresh) return;
-    nextRefresh = Date.now() + 3000;
-    const extraWorkspaces = [...journalRoots];
-    for (const [source, read] of [
-      ['codex', () => codexCatalog(codexFile)],
-      ['antigravity', () => {
-        for (const proj of catalog.codex?.projects?.values() ?? []) extraWorkspaces.push(proj.directory);
-        return resolveAntigravityWorkspaces(antigravityCatalog(agFiles), extraWorkspaces);
-      }]
-    ]) {
+    const now = Date.now();
+    if (now < nextRefresh) return;
+    nextRefresh = now + 3000;
+    const tasks = [];
+    if (now >= codexNextRefresh) {
+      codexNextRefresh = now + 15000;
+      tasks.push(['codex', () => codexCatalog(codexFile)]);
+    }
+    tasks.push(['antigravity', () => {
+      const extraWorkspaces = [...journalRoots];
+      for (const proj of catalog.codex?.projects?.values() ?? []) extraWorkspaces.push(proj.directory);
+      return resolveAntigravityWorkspaces(antigravityCatalog(agFiles), extraWorkspaces);
+    }]);
+    for (const [source, read] of tasks) {
       try {
         const sessions = read();
         const projects = new Map();

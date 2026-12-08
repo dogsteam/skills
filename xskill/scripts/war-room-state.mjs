@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const roleGroups = {
   'Phòng lãnh đạo': {
@@ -328,4 +328,17 @@ export function demoState() {
     return projectState({ project: 'XSkill', mission: 'Mô phỏng', events });
   });
   return { ...frames.at(-1), frames, interval };
+}
+
+const serverFiles = ['war-room.mjs', 'war-room-state.mjs', 'war-room-sources.mjs', 'war-room-antigravity.mjs'];
+
+export function computeWarRoomSignature(scriptsDir) {
+  const hash = createHash('sha256');
+  for (const name of serverFiles) {
+    const file = path.join(scriptsDir, name);
+    hash.update(name).update('\0');
+    if (fs.existsSync(file)) hash.update(fs.readFileSync(file));
+    hash.update('\0');
+  }
+  return hash.digest('hex').slice(0, 16);
 }

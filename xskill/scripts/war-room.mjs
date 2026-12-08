@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { appendEvent, createEvent, createStore, demoState } from './war-room-state.mjs';
+import { appendEvent, computeWarRoomSignature, createEvent, createStore, demoState } from './war-room-state.mjs';
 import { createSourceMonitor } from './war-room-sources.mjs';
 
 const { values } = parseArgs({ options: {
@@ -19,6 +19,8 @@ const project = path.resolve(values.project);
 const port = Number(values.port);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Cổng War Room không hợp lệ');
 
+const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url));
+const serverSignature = computeWarRoomSignature(scriptsDirectory);
 const uiDirectory = fileURLToPath(new URL('../ui/', import.meta.url));
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -157,6 +159,9 @@ const server = http.createServer(async (request, response) => {
       const [name, type] = assets.get(route);
       response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
       return response.end(fs.readFileSync(path.join(uiDirectory, name)));
+    }
+    if (request.method === 'GET' && route === '/api/health') {
+      return json(response, 200, { ok: true, pid: process.pid, signature: serverSignature });
     }
     if (request.method === 'GET' && route === '/api/state') return json(response, 200, publish());
     if (request.method === 'GET' && route === '/api/sources') return json(response, 200, monitor.list());
@@ -325,6 +330,7 @@ function listen(actualPort, retries) {
     fs.writeFileSync(path.join(output, 'xskill-war-room.url'), url);
     fs.writeFileSync(path.join(output, 'xskill-war-room.pid'), String(process.pid));
     poll = setInterval(() => {
+      if (!clients.size) return;
       try { publish(); } catch (error) { console.error('War Room:', error.message); }
     }, 750).unref();
     heartbeat = setInterval(() => {
