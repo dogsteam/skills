@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { readAntigravityTranscript, readArchitectQueues } from './war-room-antigravity.mjs';
+import { readAntigravitySubagentMetadata, readAntigravityTranscript, readArchitectQueues } from './war-room-antigravity.mjs';
 
 const require = createRequire(import.meta.url);
 const sources = { antigravity: 'Antigravity', codex: 'Codex' };
@@ -13,8 +13,10 @@ const activeWindow = 10 * 60_000;
 const clean = (value, max = 320) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 function iso(value) {
+  if (typeof value === 'string' && /^000[01]-/.test(value)) return null;
   const date = new Date(value ?? NaN);
-  return Number.isFinite(+date) ? date.toISOString() : null;
+  if (!Number.isFinite(+date) || date.getUTCFullYear() < 1970) return null;
+  return date.toISOString();
 }
 
 function readDatabase(file, read) {
@@ -81,7 +83,7 @@ function codexCatalog(file) {
   });
 }
 
-function antigravityCatalog(files) {
+function antigravityCatalog(files, geminiHome) {
   const rows = new Map();
   let available = false;
   for (const file of files) {
@@ -96,7 +98,8 @@ function antigravityCatalog(files) {
       available = true;
       for (const item of entries) {
         const updatedAt = iso(item.updated);
-        if (rows.has(item.id) && rows.get(item.id).updatedAt >= updatedAt) continue;
+        const existing = rows.get(item.id);
+        if (existing && (existing.updatedAt ?? '') >= (updatedAt ?? '')) continue;
         rows.set(item.id, {
           ...item, directories: workspaces(item.directories), updatedAt,
           title: clean(item.title), agent: clean(item.agent), parent: item.parent || null
@@ -104,6 +107,37 @@ function antigravityCatalog(files) {
       }
     } catch (error) {
       console.error('War Room Antigravity:', error.message);
+    }
+  }
+  if (available && geminiHome) {
+    const parentMeta = readAntigravitySubagentMetadata(geminiHome, [...rows.keys()]);
+    for (const [childId, meta] of parentMeta) {
+      const parentRow = rows.get(meta.parentId);
+      if (rows.has(childId)) {
+        const item = rows.get(childId);
+        if (!item.parent && meta.parentId && meta.parentId !== childId) item.parent = meta.parentId;
+        if (!item.directories?.length && parentRow?.directories?.length) item.directories = parentRow.directories;
+        if (meta.typeName && !item.agent) item.agent = meta.typeName;
+        if (meta.role) item.roleHint = meta.role;
+        if (meta.kind === 'workflow') {
+          item.workflowState = meta.state;
+          if (!item.updatedAt || (meta.updatedAt && meta.updatedAt > item.updatedAt)) item.updatedAt = meta.updatedAt;
+        }
+      } else if (meta.kind === 'workflow' && parentRow) {
+        rows.set(childId, {
+          id: childId,
+          directories: parentRow.directories,
+          parent: meta.parentId,
+          agent: meta.typeName || 'Agent workflow',
+          roleHint: meta.role,
+          workflowState: meta.state,
+          status: meta.state === 'running' ? 'CASCADE_RUN_STATUS_RUNNING' : 'CASCADE_RUN_STATUS_IDLE',
+          busy: meta.state === 'running' ? 1 : 0,
+          killed: meta.state === 'cancelled' ? 1 : 0,
+          updatedAt: meta.updatedAt,
+          title: meta.role
+        });
+      }
     }
   }
   return available ? [...rows.values()] : null;
@@ -219,17 +253,22 @@ function codexDetails(db, session) {
 
 function antigravityDetails(geminiHome, session, spawnInfo) {
   const tr = readAntigravityTranscript(geminiHome, session.id);
-  const busy = !session.killed && (
-    session.busy || session.status === 'CASCADE_RUN_STATUS_RUNNING' || session.status === 'CASCADE_RUN_STATUS_PENDING'
+  const busy = !session.killed && session.workflowState !== 'done' && (
+    session.busy || session.status === 'CASCADE_RUN_STATUS_RUNNING' ||
+    session.status === 'CASCADE_RUN_STATUS_PENDING' || session.workflowState === 'running'
   );
   const lastSignal = tr?.lastStepAt && (!session.updatedAt || tr.lastStepAt > session.updatedAt)
     ? tr.lastStepAt : session.updatedAt;
-  const signalAge = Date.now() - Date.parse(lastSignal);
-  let mode = session.status === 'CASCADE_RUN_STATUS_IDLE' || session.killed ? 'idle' : 'unknown';
+  const signalAge = lastSignal ? Date.now() - Date.parse(lastSignal) : Infinity;
+  let mode = session.status === 'CASCADE_RUN_STATUS_IDLE' || session.killed || session.workflowState === 'done' ? 'idle' : 'unknown';
   let turnStatus;
   let operation = null;
 
-  if (!session.killed && tr?.hasRunningBgTask && signalAge <= 30 * 60_000) {
+  if (session.workflowState === 'failed' || session.workflowState === 'error') {
+    mode = 'idle';
+    turnStatus = 'failed';
+    operation = 'Workflow dừng lỗi';
+  } else if (!session.killed && tr?.hasRunningBgTask && signalAge <= 30 * 60_000) {
     mode = 'tool';
     turnStatus = 'inProgress';
     operation = 'Đang chạy tác vụ nền';
@@ -379,7 +418,7 @@ export function createSourceMonitor({ codex, antigravity, journalProject } = {})
     tasks.push(['antigravity', () => {
       const extraWorkspaces = [...journalRoots];
       for (const proj of catalog.codex?.projects?.values() ?? []) extraWorkspaces.push(proj.directory);
-      return resolveAntigravityWorkspaces(antigravityCatalog(agFiles), extraWorkspaces);
+      return resolveAntigravityWorkspaces(antigravityCatalog(agFiles, geminiHome), extraWorkspaces);
     }]);
     for (const [source, read] of tasks) {
       try {
@@ -429,9 +468,18 @@ export function createSourceMonitor({ codex, antigravity, journalProject } = {})
     const members = [];
     const queue = [root];
     const visited = new Set([root.id]);
+    const isSessionActive = item => !item.killed && item.workflowState !== 'done' && (
+      item.busy || item.status === 'CASCADE_RUN_STATUS_RUNNING' ||
+      item.status === 'CASCADE_RUN_STATUS_PENDING' || item.workflowState === 'running'
+    );
     for (const parent of queue) {
-      for (const child of entry.children.get(parent.id) ?? []) {
-        if (visited.has(child.id) || queue.length >= 50) continue;
+      const children = [...(entry.children.get(parent.id) ?? [])].sort((a, b) => {
+        const activeDiff = Number(isSessionActive(b)) - Number(isSessionActive(a));
+        if (activeDiff !== 0) return activeDiff;
+        return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
+      });
+      for (const child of children) {
+        if (visited.has(child.id) || queue.length >= 120) continue;
         visited.add(child.id);
         queue.push(child);
       }

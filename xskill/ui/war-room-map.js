@@ -94,7 +94,7 @@ export function drawHandoffs(events, newest, roleEvents = [], selection) {
   activity = new Map(roleEvents.filter(event => event.role && !event.ignored).map(event => [event.role, event]));
   const pairs = new Map();
   for (const event of events) pairs.set(event.from + '>' + event.to, event);
-  edges = [...pairs.values()].slice(-12);
+  edges = [...pairs.values()].slice(-24);
   selected = selection?.id;
   if (selection) {
     edges = edges.filter(edge => edge.from !== selection.from || edge.to !== selection.to);

@@ -5,9 +5,12 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { readAntigravityTranscript, readArchitectQueues } from '../scripts/war-room-antigravity.mjs';
+import { readAntigravitySubagentMetadata, readAntigravityTranscript, readArchitectQueues } from '../scripts/war-room-antigravity.mjs';
+import { createSourceMonitor } from '../scripts/war-room-sources.mjs';
 import { ensureGlobalMcpConfig } from '../scripts/xskill-apply.mjs';
 import { activityStatus, computeTruthDiagnostics, teamSnapshot } from '../ui/war-room-monitor.js';
 
@@ -227,4 +230,69 @@ test('ensureGlobalMcpConfig adds context7 safely without removing existing MCP s
   assert.equal(updated.mcpServers.custom.command, 'echo');
   assert.equal(updated.mcpServers.context7.url, 'https://mcp.context7.com/mcp');
   assert.equal(ensureGlobalMcpConfig(mcpFile), false);
+});
+
+test('readAntigravitySubagentMetadata and createSourceMonitor attach run_workflow workers missing parent_conversation_id', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-wf-'));
+  const projDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-wf-proj-'));
+  t.after(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(projDir, { recursive: true, force: true });
+  });
+
+  const rootId = 'root-1111-2222-3333-444444444444';
+  const filler0 = 'f0000000-1111-2222-3333-444444444440';
+  const filler1 = 'f1111111-1111-2222-3333-444444444441';
+  const checker0 = 'c0000000-1111-2222-3333-444444444442';
+
+  const agDir = path.join(home, 'antigravity');
+  const brainDir = path.join(agDir, 'brain');
+  const rootSys = path.join(brainDir, rootId, '.system_generated');
+  fs.mkdirSync(path.join(rootSys, 'tasks'), { recursive: true });
+  fs.mkdirSync(path.join(rootSys, 'subagents'), { recursive: true });
+  const taskLog = path.join(rootSys, 'tasks', 'task-456.log');
+  fs.writeFileSync(taskLog, [
+    '- [phase] Parallel Shards',
+    `- [agent:clinical-kb-filler] Filler-0: running (${filler0})`,
+    `- [agent:clinical-kb-filler] Filler-1: done (${filler1}): {"ok":true}`,
+    `- [agent:clinical-kb-qa] Checker-0: running (${checker0})`
+  ].join('\n'));
+
+  const db = new DatabaseSync(path.join(agDir, 'conversation_summaries.db'));
+  db.exec(`CREATE TABLE conversation_summaries (
+    conversation_id TEXT PRIMARY KEY,
+    title TEXT,
+    workspace_uris TEXT,
+    parent_conversation_id TEXT,
+    agent_name TEXT,
+    status TEXT,
+    not_fully_idle INTEGER,
+    killed INTEGER,
+    last_modified_time TEXT
+  )`);
+  const uriJson = JSON.stringify([pathToFileURL(projDir).href]);
+  const insert = db.prepare(`INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  insert.run(rootId, 'Chủ đề 12 luồng', uriJson, '', '', 'CASCADE_RUN_STATUS_IDLE', 1, 0, '2026-12-14 09:12:34+00:00');
+  insert.run(filler0, '', uriJson, '', 'clinical-kb-filler', 'CASCADE_RUN_STATUS_RUNNING', 1, 0, '0001-01-01 00:00:00+00:00');
+  insert.run(filler1, '', uriJson, '', 'clinical-kb-filler', 'CASCADE_RUN_STATUS_IDLE', 0, 0, '2026-12-14 09:15:00+00:00');
+  // Deliberately omit checker0 from SQLite to also test pre-flush workflow visibility.
+  db.close();
+
+  const meta = readAntigravitySubagentMetadata(home, [rootId]);
+  assert.equal(meta.get(filler0)?.role, 'Filler-0');
+  assert.equal(meta.get(filler1)?.state, 'done');
+  assert.equal(meta.get(checker0)?.typeName, 'clinical-kb-qa');
+
+  const monitor = createSourceMonitor({ codex: path.join(home, 'codex-missing'), antigravity: home });
+  const sources = monitor.list();
+  const agSource = sources.find(s => s.id === 'antigravity');
+  assert.equal(agSource.projects.length, 1);
+
+  const detail = monitor.inspect('antigravity', agSource.projects[0].id);
+  assert.equal(detail.sessions.length, 1);
+  assert.equal(detail.members.length, 4);
+  assert.equal(detail.members.find(m => m.id === filler0)?.roleHint, 'Filler-0');
+  assert.equal(detail.members.find(m => m.id === filler0)?.mode, 'processing');
+  assert.equal(detail.members.find(m => m.id === filler1)?.mode, 'idle');
+  assert.equal(detail.members.find(m => m.id === checker0)?.roleHint, 'Checker-0');
 });

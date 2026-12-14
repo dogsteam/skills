@@ -6,6 +6,126 @@ const clean = (value, max = 320) => String(value ?? '').replace(/\s+/g, ' ').tri
 const tailBytes = 192 * 1024;
 const headBytes = 16 * 1024;
 const transcriptCache = new Map();
+const workflowMetaCache = new Map();
+const workflowAgentLine = /^\s*-\s+\[agent:([^\]]+)\]\s+(.+?):\s+(running|done|failed|error|cancelled|timeout)\s+\(([a-f0-9-]{8,})\)(?::\s*(.*))?$/i;
+
+function parseWorkflowLog(file, parentId, mtimeIso) {
+  const entries = new Map();
+  let content;
+  try { content = fs.readFileSync(file, 'utf8'); } catch { return entries; }
+  for (const line of content.split(/\r?\n/)) {
+    const match = line.match(workflowAgentLine);
+    if (!match) continue;
+    const [, typeName, role, rawState, childId, result] = match;
+    entries.set(childId, {
+      parentId,
+      kind: 'workflow',
+      typeName: clean(typeName, 80),
+      role: clean(role, 90),
+      state: rawState.toLowerCase(),
+      result: clean(result || '', 240),
+      updatedAt: mtimeIso
+    });
+  }
+  return entries;
+}
+
+export function readAntigravitySubagentMetadata(geminiHome, parentIds = []) {
+  const combined = new Map();
+  const maxWorkflowLogBytes = 512 * 1024;
+  for (const parentId of parentIds) {
+    if (!parentId) continue;
+    const sysDir = path.join(geminiHome, 'antigravity', 'brain', parentId, '.system_generated');
+    const subagentsDir = path.join(sysDir, 'subagents');
+    const tasksDir = path.join(sysDir, 'tasks');
+    let subStat = null;
+    let tasksStat = null;
+    try { subStat = fs.statSync(subagentsDir); } catch {}
+    try { tasksStat = fs.statSync(tasksDir); } catch {}
+    if (!subStat && !tasksStat) {
+      workflowMetaCache.delete(parentId);
+      continue;
+    }
+
+    let cached = workflowMetaCache.get(parentId);
+    let dirty = !cached
+      || cached.subagentsMtime !== (subStat?.mtimeMs ?? null)
+      || cached.tasksMtime !== (tasksStat?.mtimeMs ?? null);
+
+    let taskFiles = cached?.taskFiles;
+    if (tasksStat && (!cached || cached.tasksMtime !== tasksStat.mtimeMs)) {
+      try {
+        taskFiles = fs.readdirSync(tasksDir).filter(name => /^task-.*\.log$/i.test(name));
+      } catch {
+        taskFiles = [];
+      }
+      dirty = true;
+    }
+
+    const nextTaskStats = new Map();
+    if (tasksStat && taskFiles?.length) {
+      for (const name of taskFiles) {
+        const full = path.join(tasksDir, name);
+        let st;
+        try { st = fs.statSync(full); } catch { continue; }
+        if (st.size > maxWorkflowLogBytes) continue;
+        nextTaskStats.set(name, { size: st.size, mtimeMs: st.mtimeMs });
+        const prev = cached?.taskFileStats?.get(name);
+        if (!prev || prev.size !== st.size || prev.mtimeMs !== st.mtimeMs) dirty = true;
+      }
+    }
+
+    if (dirty) {
+      const entries = new Map();
+      if (subStat) {
+        let jsonFiles = [];
+        try { jsonFiles = fs.readdirSync(subagentsDir).filter(name => name.endsWith('.json')); } catch {}
+        for (const name of jsonFiles) {
+          const full = path.join(subagentsDir, name);
+          try {
+            const st = fs.statSync(full);
+            const raw = JSON.parse(fs.readFileSync(full, 'utf8'));
+            const childId = raw.conversationId;
+            if (!childId || childId === parentId) continue;
+            entries.set(childId, {
+              parentId,
+              kind: 'subagent',
+              typeName: clean(raw.subagentDescriptor?.typeName, 80),
+              role: clean(raw.subagentDescriptor?.role, 90),
+              state: raw.state === 'SUBAGENT_STATE_KILLED' ? 'killed' : 'alive',
+              updatedAt: st.mtime.toISOString()
+            });
+          } catch {}
+        }
+      }
+      if (tasksStat && taskFiles?.length) {
+        for (const name of taskFiles) {
+          const stInfo = nextTaskStats.get(name);
+          if (!stInfo) continue;
+          const mtimeIso = new Date(stInfo.mtimeMs).toISOString();
+          for (const [childId, info] of parseWorkflowLog(path.join(tasksDir, name), parentId, mtimeIso)) {
+            if (childId === parentId) continue;
+            entries.set(childId, info);
+          }
+        }
+      }
+      cached = {
+        subagentsMtime: subStat?.mtimeMs ?? null,
+        tasksMtime: tasksStat?.mtimeMs ?? null,
+        taskFiles: taskFiles ?? [],
+        taskFileStats: nextTaskStats,
+        entries
+      };
+      if (workflowMetaCache.size > 200) workflowMetaCache.clear();
+      workflowMetaCache.set(parentId, cached);
+    }
+
+    for (const [childId, info] of cached.entries) {
+      combined.set(childId, info);
+    }
+  }
+  return combined;
+}
 
 function unquote(value) {
   if (typeof value !== 'string') return '';
