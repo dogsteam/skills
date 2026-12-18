@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { readAntigravitySubagentMetadata, readAntigravityTranscript, readArchitectQueues } from '../scripts/war-room-antigravity.mjs';
 import { createSourceMonitor } from '../scripts/war-room-sources.mjs';
-import { ensureGlobalMcpConfig } from '../scripts/xskill-apply.mjs';
+import { REQUIRED_SKILLS, ensureGlobalMcpConfig } from '../scripts/xskill-apply.mjs';
 import { activityStatus, computeTruthDiagnostics, teamSnapshot } from '../ui/war-room-monitor.js';
 
 test('activityStatus distinguishes working, completed, failed, and idle turns', () => {
@@ -295,4 +295,18 @@ test('readAntigravitySubagentMetadata and createSourceMonitor attach run_workflo
   assert.equal(detail.members.find(m => m.id === filler0)?.mode, 'processing');
   assert.equal(detail.members.find(m => m.id === filler1)?.mode, 'idle');
   assert.equal(detail.members.find(m => m.id === checker0)?.roleHint, 'Checker-0');
+});
+
+test('every skill listed in REQUIRED_SKILLS exists in repo with valid SKILL.md frontmatter', () => {
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  assert.ok(REQUIRED_SKILLS.includes('overnight-experiment-xskill'));
+  assert.ok(REQUIRED_SKILLS.includes('project-wiki-xskill'));
+  assert.ok(REQUIRED_SKILLS.includes('security-and-skill-audit-xskill'));
+  assert.ok(REQUIRED_SKILLS.includes('ui-fidelity-craft-xskill'));
+  for (const name of REQUIRED_SKILLS) {
+    const file = path.join(repoRoot, name, 'SKILL.md');
+    assert.ok(fs.existsSync(file), `Missing SKILL.md for ${name}`);
+    const content = fs.readFileSync(file, 'utf8');
+    assert.match(content, new RegExp(`^---[\\s\\S]*?\\bname:\\s*${name}\\b[\\s\\S]*?\\bdescription:\\s*\\S[\\s\\S]*?---`), `Invalid frontmatter for ${name}`);
+  }
 });

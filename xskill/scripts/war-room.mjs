@@ -42,7 +42,7 @@ let publishedActivity;
 function ignoreLocalFiles(targetProject = project) {
   const exclude = path.join(targetProject, '.git', 'info', 'exclude');
   if (!fs.existsSync(path.dirname(exclude))) return;
-  const entries = ['/output/xskill-war-room/', '/output/xskill-war-room.url', '/output/xskill-war-room.pid'];
+  const entries = ['/output/xskill-war-room/', '/output/xskill-war-room.url', '/output/xskill-war-room.pid', '/output/xskill-wiki/'];
   const current = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
   const missing = entries.filter(entry => !current.split(/\r?\n/).includes(entry));
   if (missing.length) fs.appendFileSync(exclude, `\n# XSkill War Room\n${missing.join('\n')}\n`);

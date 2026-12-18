@@ -30,3 +30,9 @@ Xác định yêu cầu cần kiểm chứng, repo, ticket, SHA/mã build và m�
 | **Chưa làm** | Chưa bắt đầu phần việc đang được hỏi. |
 
 Mỗi mục báo cáo cần có yêu cầu, trạng thái, bằng chứng và việc còn mở nếu có.
+
+## Chốt kiểm chứng cuối lượt
+
+- **Khai báo điểm mù kiểm thử (Bắt buộc):** Cuối mỗi báo cáo hoàn tất phải có 1 dòng nêu rõ những gì các phép kiểm **chưa phủ tới** (ví dụ: chưa chạy trên trình duyệt thật, chưa kiểm tra trên Windows, chưa đo tải thực tế).
+- **Phản biện chẩn đoán cho lỗi nghiêm trọng (Adversarial Disproof):** Với lỗi hồi quy lớn hoặc sự cố ảnh hưởng production, giao 1 agent/phiên độc lập đóng vai phản biện chỉ tập trung tìm cách **bác bỏ chẩn đoán hoặc bản sửa** trước khi chốt phát hành.
+- **Không sửa theo phỏng đoán:** Khi công cụ hoặc bản review báo một lỗi, phải tự tái hiện hoặc xác minh trên mã/log thật trước khi hành động.

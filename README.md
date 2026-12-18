@@ -10,6 +10,10 @@ Bắt đầu bằng [xSkill](xskill/SKILL.md) để điều phối một đầu 
 | Nghiệm thu Web/Fullstack | [Hai QA Vitest và Playwright](bmad-architect-dispatch/references/dual-qa.md) |
 | Chuẩn bị công cụ và runner QA | [Môi trường QA](xskill/references/qa-testing-guide.md) |
 | Đối soát bằng chứng, chẩn đoán lỗi, ghi bài học | [Audit](anti-hallucination-audit/SKILL.md), [tự sửa](self-healing-loop-xskill/SKILL.md), [cạm bẫy](pitfall-memory-xskill/SKILL.md) |
+| Giữ bối cảnh & tri thức sống của dự án | [Project Wiki](project-wiki-xskill/SKILL.md) |
+| Tối ưu lặp 1 chỉ số xuyên đêm (trọng tài read-only) | [Overnight Experiment](overnight-experiment-xskill/SKILL.md) |
+| Kiểm định skill lạ & bảo mật theo Threat Model | [Security & Skill Audit](security-and-skill-audit-xskill/SKILL.md) |
+| Xây mới / đại tu UI khớp concept trên trình duyệt thật | [UI Fidelity Craft](ui-fidelity-craft-xskill/SKILL.md) |
 | Tra cứu docs mới & soi DB PostgreSQL | [Context7 Docs](context7-docs-xskill/SKILL.md), [Postgres Read-Only](postgres-readonly-xskill/SKILL.md) |
 | Đo hiệu năng, báo cáo nhiều dự án | [Benchmark](evals-benchmark-xskill/SKILL.md), [thư ký](executive-secretary-xskill/SKILL.md) |
 | Kiến trúc mobile dùng OTA/SDUI | [Kiến trúc mobile](facebook-like-xskill/SKILL.md) |

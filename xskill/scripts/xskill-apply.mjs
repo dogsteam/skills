@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { computeWarRoomSignature } from './war-room-state.mjs';
 
-const REQUIRED_SKILLS = [
+export const REQUIRED_SKILLS = [
   'xskill',
   'bmad-architect-dispatch',
   'anti-hallucination-audit',
@@ -20,7 +20,11 @@ const REQUIRED_SKILLS = [
   'node-sea-pack-and-update',
   'facebook-like-xskill',
   'context7-docs-xskill',
-  'postgres-readonly-xskill'
+  'postgres-readonly-xskill',
+  'overnight-experiment-xskill',
+  'project-wiki-xskill',
+  'security-and-skill-audit-xskill',
+  'ui-fidelity-craft-xskill'
 ];
 
 export function ensureGlobalMcpConfig(configFile = path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json')) {
@@ -68,7 +72,7 @@ function ensureProjectLocalWorkspace(project) {
   fs.mkdirSync(warRoomDir, { recursive: true });
   const exclude = path.join(project, '.git', 'info', 'exclude');
   if (fs.existsSync(path.dirname(exclude))) {
-    const entries = ['/output/xskill-war-room/', '/output/xskill-war-room.url', '/output/xskill-war-room.pid'];
+    const entries = ['/output/xskill-war-room/', '/output/xskill-war-room.url', '/output/xskill-war-room.pid', '/output/xskill-wiki/'];
     const current = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
     const missing = entries.filter(entry => !current.split(/\r?\n/).includes(entry));
     if (missing.length) fs.appendFileSync(exclude, `\n# XSkill War Room\n${missing.join('\n')}\n`);
